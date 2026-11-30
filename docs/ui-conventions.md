@@ -16,19 +16,19 @@
 
 Tất cả component `shadcn/ui` dùng chung biến CSS ngữ nghĩa (`--background`, `--foreground`, `--card`, `--primary`, `--muted`, `--border`, `--destructive`...), nên khi điều hướng qua lại giữa `/...` và `/admin/...`, màu sắc tự chuyển đổi sạch sẽ.
 
-### 1.1. Customer Theme — **Dark Cinematic**
+### 1.1. Customer Theme — **Dark Cinematic** *(theo UI đã thống nhất A & B)*
 
 | Token / Vai trò | Giá trị đề xuất (Hex) | Mục đích sử dụng |
 |---|---|---|
-| `--background` | `#09090B` | Nền chính toàn trang (đen sâu điện ảnh) |
-| `--card` / `--surface` | `#12141C` | Nền card phim, modal, panel checkout |
-| `--surface-elevated` | `#1B1F2A` | Nền hover, header, thanh tóm tắt ghế |
+| `--background` | `#0B0F19` | Nền chính toàn trang (xanh đen sâu điện ảnh) |
+| `--card` / `--surface` | `#131826` | Nền card phim, cột stepper, bảng chọn ghế, panel `Your Selection` |
+| `--surface-elevated` | `#1C2336` | Nền pill điều hướng, ô ghế trống, item hover |
 | `--foreground` | `#F8FAFC` | Chữ tiêu đề và nội dung chính (tương phản cao) |
-| `--muted-foreground` | `#94A3B8` | Chữ phụ (thời lượng, phụ đề, giờ chiếu) |
-| `--primary` | `#E11D48` *(Cinema Crimson)* | CTA chính ("Đặt vé", "Giữ ghế", "Thanh toán") |
+| `--muted-foreground` | `#94A3B8` | Chữ phụ (thời lượng, mô tả, nhãn thông tin) |
+| `--primary` | `#FF4D2E` *(Cinema Ember; gradient `#FF4D2E → #F97316` cho CTA)* | Nút CTA chính ("Đặt vé", "Giữ ghế & Thanh toán"), ghế đang chọn, bước active |
 | `--primary-foreground` | `#FFFFFF` | Chữ trên nút `--primary` |
-| `--accent` / Gold | `#F59E0B` *(Cinema Amber)* | Điểm nhấn suất nổi bật, badge `VIP`, đếm ngược |
-| `--border` | `#272C3A` | Viền mảnh card, input, bảng |
+| `--accent` / Gold | `#F59E0B` *(Cinema Gold)* | Ghế `VIP` (kèm icon vương miện), badge nổi bật, đếm ngược |
+| `--border` | `#262F45` | Viền mảnh card, input, bảng, pill |
 | `--destructive` | `#EF4444` | Lỗi, hủy hold, hết hạn |
 
 ### 1.2. Admin Theme — **Light**
@@ -61,10 +61,15 @@ Tất cả component `shadcn/ui` dùng chung biến CSS ngữ nghĩa (`--backgro
 | Body | `14px` (`text-sm`), `font-normal`, `leading-relaxed` | Mô tả, bảng dữ liệu, nội dung form |
 | Caption / Label | `12px` (`text-xs`), `font-medium` | Nhãn trạng thái, chú giải ghế, helper text |
 
-### 2.2. Spacing & Layout Grid
-- **Customer Portal:** Container max-width `1200px` (`max-w-6xl mx-auto px-4 md:px-6`), khoảng cách giữa các section `24px–32px`.
+### 2.2. Spacing, Layout Grid & Khung màn hình Customer đã chốt
+- **Customer Portal:** Container rộng tối đa `1360px` (`max-w-[1360px] mx-auto px-4 md:px-6`), khoảng cách giữa các khối `20px–24px`.
+  - **Topbar Customer:** Logo **`CineFlow`**, nhóm pill điều hướng chỉ giữ mục thuộc phạm vi SRS (`Phim`, `Lịch chiếu` / `Vé của tôi`), ô tìm kiếm phim *(chỉ tìm phim, không tìm nhiều rạp)*, và cụm tài khoản (`Hồ sơ` / `Đăng nhập` / `Đăng ký`).
+  - **Khung 3 cột cho luồng đặt vé (`/showtimes/:id/seats`, `/checkout/:bookingId`):**
+    1. **Cột trái (`240px–280px` trên desktop):** Stepper **4 bước** (`1. Chọn phim` → `2. Chọn suất chiếu` → `3. Chọn ghế` → `4. Thanh toán`) + Card thông tin phim tóm tắt (poster, tiêu đề, thời lượng, mô tả).
+    2. **Cột giữa (chính):** Banner phim/suất chiếu (ngày, giờ, tên phòng chiếu) + Khối chọn ghế (dải cong `SCREEN` ánh đỏ + lưới ghế theo hàng `A, B, C...` + Legend bên dưới + nút `Làm mới trạng thái ghế`).
+    3. **Cột phải (`300px–340px` — `Lựa chọn của bạn / Your Selection`):** Tóm tắt phim, ngày/giờ/phòng, danh sách chip ghế đã chọn (`x / 8 chỗ`), bảng tính giá **VND** chi tiết, tổng tiền và nút CTA chính.
 - **Admin Portal:** Sidebar cố định rộng `240px–256px` trên desktop (thu gọn thành drawer/sheet trên mobile/tablet), topbar cao `56px–64px`, padding vùng nội dung `16px–24px`.
-- **Radius chuẩn:** `rounded-lg` (`8px`) cho card/modal, `rounded-md` (`6px`) cho button/input/ghế.
+- **Radius chuẩn:** `rounded-xl` / `rounded-lg` (`8px–12px`) cho card/panel, `rounded-full` cho pill điều hướng topbar, `rounded-md` (`6px`) cho button/input/ghế.
 
 ### 2.3. Quy chuẩn hiển thị Tiền tệ & Thời gian (`D02`, `D07`)
 - **Tiền tệ:** Luôn là **VND số nguyên**, format bằng `Intl.NumberFormat('vi-VN')` kèm ký hiệu `₫` hoặc `đ` (ví dụ: `90.000 ₫`, `180.000 ₫`). Không hiển thị số thập phân.
@@ -118,9 +123,9 @@ Tất cả component `shadcn/ui` dùng chung biến CSS ngữ nghĩa (`--backgro
 
 | Loại ghế | `capacity` | Biểu diễn trên sơ đồ | Công thức giá hiển thị |
 |---|---|---|---|
-| **STANDARD** | `1` | Ô đơn chuẩn (`1 cột`), viền mảnh | `base_price + surcharge_STANDARD` |
-| **VIP** | `1` | Ô đơn (`1 cột`), viền nhấn vàng hổ phách (`#F59E0B`) + gắn ký hiệu nhỏ/viền kép | `base_price + surcharge_VIP` |
-| **COUPLE** | `2` | **Ô rộng gấp đôi (`2 cột` liền nhau)**, biểu tượng đôi / nhãn `(2 chỗ)` | `2 × base_price + surcharge_COUPLE` |
+| **STANDARD** | `1` | Ô đơn chuẩn (`1 cột`), nền tối `#1C2336`, viền mảnh | `base_price + surcharge_STANDARD` |
+| **VIP** | `1` | Ô đơn (`1 cột`), sắc vàng hổ phách (`#F59E0B`) + **icon vương miện (`Crown`)** *(theo UI mẫu đã chốt)* | `base_price + surcharge_VIP` |
+| **COUPLE** | `2` | **Ô rộng gấp đôi (`2 cột` liền nhau)**, viền bo cặp + biểu tượng đôi / nhãn `(2 chỗ)` | `2 × base_price + surcharge_COUPLE` |
 
 - Ghế `COUPLE` luôn được chọn và bỏ chọn **nguyên cặp** (1 lần click chọn `1` ghế đôi tính là **`+2` chỗ** vào giới hạn `8` chỗ ngồi tối đa).
 
@@ -128,18 +133,25 @@ Tất cả component `shadcn/ui` dùng chung biến CSS ngữ nghĩa (`--backgro
 
 | Trạng thái | Màu & Viền (Dark Cinematic) | Ký hiệu / Icon kèm theo | Tương tác & `aria-label` mẫu |
 |---|---|---|---|
-| **AVAILABLE** *(Trống)* | Nền tối `#1B1F2A`, viền sáng `#475569` *(hoặc viền `#F59E0B` với VIP)* | Mã ghế (`A1`, `C4`, `J1-J2`) | Click được; `aria-label="Ghế A1, Thường, Trống, 70.000 đồng"` |
-| **SELECTED** *(Đang chọn)* | Nền nổi `#E11D48`, chữ trắng, viền sáng `#FB7185` | Mã ghế + icon dấu tích `✓` | Click để bỏ chọn; `aria-label="Ghế A1, Đang chọn"` |
+| **AVAILABLE** *(Trống)* | Nền tối `#1C2336`, viền sáng `#334155` *(hoặc sắc vàng `#F59E0B` + vương miện với VIP)* | Mã ghế (`A1`, `E11`, `J1-J2`) | Click được; `aria-label="Ghế A1, Thường, Trống, 70.000 đồng"` |
+| **SELECTED** *(Đang chọn)* | Nền nổi `#FF4D2E` (`#FF4D2E → #F97316`), chữ trắng, viền sáng `#FB923C` | Mã ghế + icon dấu tích `✓` | Click để bỏ chọn; `aria-label="Ghế A1, Đang chọn"` |
 | **HELD** *(Đang được giữ)* | Nền hổ phách nhạt/viền nét đứt `#D97706`, độ mờ trung bình | Icon đồng hồ `⏳` + chữ mờ | Disabled (không click được); không lộ tên/ID người giữ |
-| **BOOKED** *(Đã đặt)* | Nền xám đậm `#1E293B`, opacity thấp, viền tối | Icon khóa/gạch chéo `✕` | Disabled (không click được) |
+| **BOOKED** *(Đã đặt)* | Nền xám đậm `#334155` / `#1E293B`, opacity thấp, viền tối | Icon khóa/gạch chéo `✕` | Disabled (không click được) |
 | **DISABLED** *(Ngừng dùng)* | Nền rất mờ + gạch chéo | Icon `—` / Ẩn hoặc khóa | Disabled |
 
 ### 4.3. Bố cục màn hình Chọn ghế (`/showtimes/:id/seats`) & Checkout (`/checkout/:bookingId`)
-- Phía trên sơ đồ: Dải cong **`MÀN HÌNH / SCREEN`** làm mốc định hướng.
-- Trên mobile: Vùng sơ đồ ghế đặt trong khung cuộn ngang mượt (`overflow-x-auto`) để giữ thẳng hàng các cột ghế, không bị rớt dòng làm sai sơ đồ phòng.
-- Có nút **`Làm mới trạng thái ghế`** (gọi lại `GET /api/v1/showtimes/:id/seats`) vì hệ thống dùng REST API, không bắt buộc WebSocket.
-- Khung tóm tắt bên phải (hoặc thanh cố định phía dưới trên mobile): hiển thị tên phim, phòng, giờ chiếu, danh sách ghế đã chọn, bộ đếm chỗ ngồi **`x / 8 chỗ`**, tổng tiền tạm tính VND và nút CTA **`Giữ ghế & Thanh toán`**.
-- Màn hình `/checkout/:bookingId`: hiển thị rõ **đồng hồ đếm ngược 5 phút** (`MM:SS`, chú thích đây là hiển thị theo thời hạn server), **2 nút hoặc lựa chọn tình huống thanh toán mô phỏng (`Thành công` / `Thất bại`)**, nút **`Hủy giữ ghế`**, và cảnh báo rõ **vé đã thanh toán thành công không thể hủy**.
+- **Cột trái (Desktop):** Stepper **4 bước** (`1. Chọn phim` → `2. Chọn suất chiếu` → `3. Chọn ghế` → `4. Thanh toán`) + Card thông tin phim tóm tắt (poster, tiêu đề, thời lượng, mô tả).
+- **Cột giữa:** Banner thông tin phim/suất chiếu (ngày, giờ `Asia/Ho_Chi_Minh`, tên phòng chiếu), phía dưới là dải cong **`SCREEN`** ánh đỏ, lưới sơ đồ ghế theo hàng (`A–J`), Legend phía dưới gồm đúng các mục hợp lệ (`Trống`, `Đang chọn`, `Đang giữ`, `Đã đặt`, `VIP`, `Ghế đôi 2 chỗ`), và nút **`Làm mới trạng thái ghế`**.
+- **Trên mobile:** Vùng sơ đồ ghế đặt trong khung cuộn ngang mượt (`overflow-x-auto`) để giữ thẳng hàng các cột ghế; cột tóm tắt đặt cố định hoặc xếp bên dưới gọn gàng.
+- **Cột phải (`Lựa chọn của bạn / Your Selection`):** Hiển thị thông tin phim, ngày, giờ, phòng chiếu, chip danh sách ghế đã chọn, bộ đếm chỗ ngồi **`x / 8 chỗ`**, bảng tính giá từng hạng mục bằng **VND số nguyên**, tổng tiền và nút CTA gradient cam-đỏ **`Giữ ghế & Thanh toán`**.
+- **Màn hình `/checkout/:bookingId`:** Giữ khung 3 cột/tổng quan tương đồng; hiển thị **đồng hồ đếm ngược 5 phút** (`MM:SS`, chú thích đây là hiển thị theo thời hạn server), lựa chọn **thanh toán mô phỏng (`Thành công` / `Thất bại`)**, nút **`Hủy giữ ghế`**, và cảnh báo rõ **vé đã thanh toán thành công không thể hủy**.
+
+### 4.4. Phạm vi tạm loại bỏ so với UI tham khảo ban đầu
+Các thành phần từng xuất hiện trong bản mockup tham khảo nhưng **chưa có trong SRS v1.0 / Decision Log** được tạm thời loại bỏ, không đưa vào code hay backlog Phase 1–MVP:
+- **Tên thương hiệu & đa rạp:** Đổi từ `CineHub` / `PVR Elante Mall` sang **`CineFlow`** (1 rạp duy nhất, chỉ hiển thị tên phòng chiếu; ô tìm kiếm chỉ tìm phim).
+- **Nhóm bán thêm & khuyến mãi:** Bỏ tab `Offers`, tab `Food & Beverages`, bước `4. Food & Beverages` trong stepper, `Convenience Fee`, `Apply Coupon`, banner combo bắp nước.
+- **Thành phần chưa có dữ liệu/chức năng:** Bỏ icon chuông thông báo, nút `Watch Trailer`, chế độ `View: Classic | Spacious`, nhãn `Dolby Atmos / 4K / Immersive Sound`, loại ghế `Wheelchair` *(thay bằng `COUPLE`)*.
+- **Tiền tệ & bản quyền ảnh:** Đổi toàn bộ đơn vị tiền tệ sang **VND số nguyên**; ảnh poster phim trên repo public sử dụng placeholder hoặc ảnh không vướng bản quyền.
 
 ---
 
