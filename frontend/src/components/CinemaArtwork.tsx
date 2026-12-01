@@ -1,4 +1,10 @@
-export function MoviePosterArtwork({ compact = false }: { compact?: boolean }) {
+export function MoviePosterArtwork({
+  compact = false,
+  title = 'HÀNH TRÌNH VÔ TẬN',
+}: {
+  compact?: boolean
+  title?: string
+}) {
   return (
     <div
       className={`relative overflow-hidden rounded-xl border border-white/10 bg-[#0D1322] ${
@@ -9,7 +15,7 @@ export function MoviePosterArtwork({ compact = false }: { compact?: boolean }) {
         viewBox="0 0 300 400"
         className="h-full w-full object-cover"
         role="img"
-        aria-label="Poster minh họa phim Hành Trình Vô Tận"
+        aria-label={`Poster minh họa phim ${title}`}
       >
         <defs>
           <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
@@ -37,9 +43,9 @@ export function MoviePosterArtwork({ compact = false }: { compact?: boolean }) {
       {!compact && (
         <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#090D16] via-[#090D16]/75 to-transparent p-3.5 pt-10">
           <p className="font-mono text-[10px] tracking-[0.26em] text-amber-300/90 uppercase">
-            CineFlow Original Preview
+            CineFlow Placeholder
           </p>
-          <p className="mt-0.5 text-base font-bold tracking-wide text-white">HÀNH TRÌNH VÔ TẬN</p>
+          <p className="mt-0.5 text-base font-bold tracking-wide text-white">{title}</p>
         </div>
       )}
     </div>
@@ -75,7 +81,6 @@ export function TheaterHeroBackdrop() {
       <rect width="600" height="240" fill="#111726" />
       <rect width="600" height="240" fill="url(#screenAmbient)" />
 
-      {/* Cinema screen on the right side of the hero banner */}
       <g transform="translate(310, 22)">
         <rect
           x="0"
@@ -91,14 +96,12 @@ export function TheaterHeroBackdrop() {
         <path d="M0 95 Q95 72 175 94 T266 86 L266 132 L0 132 Z" fill="#1C1917" fillOpacity="0.72" />
       </g>
 
-      {/* Subtle theater seat rows silhouette */}
       <g fill="#0A0E18" fillOpacity="0.85">
         <rect x="295" y="176" width="290" height="14" rx="4" />
         <rect x="275" y="196" width="315" height="16" rx="4" />
         <rect x="255" y="218" width="340" height="20" rx="4" />
       </g>
 
-      {/* Smooth fade to dark left panel for readable typography */}
       <rect width="600" height="240" fill="url(#leftFade)" />
     </svg>
   )
