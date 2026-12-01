@@ -1,0 +1,302 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  CUSTOMER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  LOCKED
+}
+
+enum Provider {
+  GOOGLE
+}
+
+enum MovieStatus {
+  DRAFT
+  PUBLISHED
+  INACTIVE
+}
+
+enum CatalogStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum SeatType {
+  STANDARD
+  VIP
+  COUPLE
+}
+
+enum ShowtimeStatus {
+  SCHEDULED
+  CANCELLED
+  INACTIVE
+}
+
+enum InventoryStatus {
+  AVAILABLE
+  HELD
+  BOOKED
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  EXPIRED
+}
+
+enum PaymentStatus {
+  SUCCESS
+  FAILED
+}
+
+model User {
+  id            String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  fullName      String           @map("full_name")
+  email         String           @unique
+  passwordHash  String?          @map("password_hash")
+  phone         String?
+  avatarUrl     String?          @map("avatar_url")
+  role          UserRole         @default(CUSTOMER)
+  status        UserStatus       @default(ACTIVE)
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  oauthAccounts OAuthAccount[]
+  sessions      RefreshSession[]
+  bookings      Booking[]
+
+  @@map("users")
+}
+
+model OAuthAccount {
+  provider  Provider
+  subject   String
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@id([provider, subject])
+  @@unique([userId, provider])
+  @@map("oauth_accounts")
+}
+
+model RefreshSession {
+  id        String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String           @map("user_id") @db.Uuid
+  tokenHash String           @unique @map("token_hash")
+  familyId  String           @map("family_id") @db.Uuid
+  parentId  String?          @unique @map("parent_id") @db.Uuid
+  expiresAt DateTime         @map("expires_at") @db.Timestamptz(3)
+  revokedAt DateTime?        @map("revoked_at") @db.Timestamptz(3)
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  user      User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  parent    RefreshSession?  @relation("Rotation", fields: [parentId, userId, familyId], references: [id, userId, familyId], onDelete: Restrict, onUpdate: NoAction)
+  children  RefreshSession[] @relation("Rotation")
+
+  @@unique([id, userId, familyId])
+  @@index([userId, revokedAt])
+  @@index([familyId, revokedAt])
+  @@map("refresh_sessions")
+}
+
+model Movie {
+  id              String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  title           String
+  description     String
+  durationMinutes Int          @map("duration_minutes")
+  posterUrl       String?      @map("poster_url")
+  trailerUrl      String?      @map("trailer_url")
+  releaseDate     DateTime     @map("release_date") @db.Date
+  ageRating       String?      @map("age_rating")
+  status          MovieStatus  @default(DRAFT)
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  genres          MovieGenre[]
+  showtimes       Showtime[]
+
+  @@index([status, releaseDate])
+  @@map("movies")
+}
+
+model Genre {
+  id        String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String       @unique
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  movies    MovieGenre[]
+
+  @@map("genres")
+}
+
+model MovieGenre {
+  movieId   String   @map("movie_id") @db.Uuid
+  genreId   String   @map("genre_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  movie     Movie    @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  genre     Genre    @relation(fields: [genreId], references: [id], onDelete: Cascade)
+
+  @@id([movieId, genreId])
+  @@index([genreId, movieId])
+  @@map("movie_genres")
+}
+
+model Hall {
+  id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name        String        @unique
+  rowCount    Int           @map("row_count")
+  columnCount Int           @map("column_count")
+  status      CatalogStatus @default(ACTIVE)
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  seats       Seat[]
+  showtimes   Showtime[]
+
+  @@map("halls")
+}
+
+model Seat {
+  id         String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  hallId     String            @map("hall_id") @db.Uuid
+  rowLabel   String            @map("row_label")
+  seatNumber Int               @map("seat_number")
+  seatType   SeatType          @map("seat_type")
+  capacity   Int
+  status     CatalogStatus     @default(ACTIVE)
+  createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  hall       Hall              @relation(fields: [hallId], references: [id], onDelete: Restrict)
+  pricing    SeatTypeSurcharge @relation(fields: [seatType], references: [seatType], onDelete: Restrict)
+  inventory  ShowtimeSeat[]
+
+  @@unique([id, hallId])
+  @@unique([hallId, rowLabel, seatNumber])
+  @@map("seats")
+}
+
+model SeatTypeSurcharge {
+  seatType  SeatType @id @map("seat_type")
+  surcharge Int
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  seats     Seat[]
+
+  @@map("seat_type_surcharges")
+}
+
+model Showtime {
+  id                      String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  hallId                  String         @map("hall_id") @db.Uuid
+  movieId                 String         @map("movie_id") @db.Uuid
+  startAt                 DateTime       @map("start_at") @db.Timestamptz(3)
+  endAt                   DateTime       @map("end_at") @db.Timestamptz(3)
+  durationMinutesSnapshot Int            @map("duration_minutes_snapshot")
+  basePrice               Int            @map("base_price")
+  status                  ShowtimeStatus @default(SCHEDULED)
+  createdAt               DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  hall                    Hall           @relation(fields: [hallId], references: [id], onDelete: Restrict)
+  movie                   Movie          @relation(fields: [movieId], references: [id], onDelete: Restrict)
+  inventory               ShowtimeSeat[]
+  bookings                Booking[]
+
+  @@unique([id, hallId])
+  @@index([hallId, startAt])
+  @@index([movieId, status, startAt])
+  @@map("showtimes")
+}
+
+model Booking {
+  id                 String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId             String         @map("user_id") @db.Uuid
+  showtimeId         String         @map("showtime_id") @db.Uuid
+  status             BookingStatus  @default(PENDING)
+  holdExpiresAt      DateTime       @map("hold_expires_at") @db.Timestamptz(3)
+  movieTitleSnapshot String         @map("movie_title_snapshot")
+  hallNameSnapshot   String         @map("hall_name_snapshot")
+  startAtSnapshot    DateTime       @map("start_at_snapshot") @db.Timestamptz(3)
+  endAtSnapshot      DateTime       @map("end_at_snapshot") @db.Timestamptz(3)
+  totalAmount        Int            @map("total_amount")
+  bookingCode        String?        @unique @map("booking_code")
+  confirmedAt        DateTime?      @map("confirmed_at") @db.Timestamptz(3)
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  user               User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+  showtime           Showtime       @relation(fields: [showtimeId], references: [id], onDelete: Restrict)
+  inventory          ShowtimeSeat[]
+  items              BookingItem[]
+  payments           Payment[]
+
+  @@unique([id, showtimeId])
+  @@index([userId, createdAt, id])
+  @@map("bookings")
+}
+
+model ShowtimeSeat {
+  showtimeId    String          @map("showtime_id") @db.Uuid
+  seatId        String          @map("seat_id") @db.Uuid
+  hallId        String          @map("hall_id") @db.Uuid
+  status        InventoryStatus @default(AVAILABLE)
+  bookingId     String?         @map("booking_id") @db.Uuid
+  holdExpiresAt DateTime?       @map("hold_expires_at") @db.Timestamptz(3)
+  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  showtime      Showtime        @relation(fields: [showtimeId, hallId], references: [id, hallId], onDelete: Restrict)
+  seat          Seat            @relation(fields: [seatId, hallId], references: [id, hallId], onDelete: Restrict)
+  booking       Booking?        @relation(fields: [bookingId, showtimeId], references: [id, showtimeId], onDelete: Restrict)
+  items         BookingItem[]
+
+  @@id([showtimeId, seatId])
+  @@index([bookingId])
+  @@map("showtime_seats")
+}
+
+model BookingItem {
+  bookingId         String       @map("booking_id") @db.Uuid
+  seatId            String       @map("seat_id") @db.Uuid
+  showtimeId        String       @map("showtime_id") @db.Uuid
+  seatTypeSnapshot  SeatType     @map("seat_type_snapshot")
+  seatCodeSnapshot  String       @map("seat_code_snapshot")
+  capacitySnapshot  Int          @map("capacity_snapshot")
+  basePriceSnapshot Int          @map("base_price_snapshot")
+  surchargeSnapshot Int          @map("surcharge_snapshot")
+  unitPriceSnapshot Int          @map("unit_price_snapshot")
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  booking           Booking      @relation(fields: [bookingId, showtimeId], references: [id, showtimeId], onDelete: Restrict)
+  inventory         ShowtimeSeat @relation(fields: [showtimeId, seatId], references: [showtimeId, seatId], onDelete: Restrict)
+
+  @@id([bookingId, seatId])
+  @@index([showtimeId, seatId])
+  @@map("booking_items")
+}
+
+model Payment {
+  id               String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  bookingId        String        @map("booking_id") @db.Uuid
+  status           PaymentStatus
+  amount           Int
+  idempotencyKey   String        @map("idempotency_key")
+  requestHash      String        @map("request_hash")
+  responseSnapshot Json          @map("response_snapshot") @db.JsonB
+  paidAt           DateTime?     @map("paid_at") @db.Timestamptz(3)
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  booking          Booking       @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+
+  @@unique([bookingId, idempotencyKey])
+  @@index([bookingId, createdAt])
+  @@map("payments")
+}
