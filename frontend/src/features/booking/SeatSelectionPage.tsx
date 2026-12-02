@@ -11,9 +11,10 @@ import {
   RefreshCw,
   X,
 } from 'lucide-react'
+import { useNavigate, useParams } from 'react-router-dom'
+import { MoviePosterArtwork, TheaterHeroBackdrop } from '@/components/CinemaArtwork'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { MoviePosterArtwork, TheaterHeroBackdrop } from '@/features/foundation/CinemaArtwork'
 import { env } from '@/lib/env'
 
 type SeatType = 'STANDARD' | 'VIP' | 'COUPLE'
@@ -37,7 +38,6 @@ const SURCHARGE_BY_TYPE: Record<SeatType, number> = {
 }
 
 const MAX_SEAT_CAPACITY = 8
-
 const ROW_LABELS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'] as const
 
 const BOOKED_IDS = new Set(['B4', 'B5', 'C7', 'F6', 'F7', 'G4', 'G8', 'H9'])
@@ -84,7 +84,6 @@ const ALL_SEATS_MAP = new Map(SAMPLE_SEAT_ROWS.flat().map((seat) => [seat.id, se
 
 function getSeatPriceVnd(seat: SeatNode): number {
   if (seat.type === 'COUPLE') {
-    // D01: 2 x base_price + surcharge_COUPLE (tính phụ phí 1 lần cho cả cặp)
     return 2 * BASE_PRICE_VND + SURCHARGE_BY_TYPE.COUPLE
   }
   return BASE_PRICE_VND + SURCHARGE_BY_TYPE[seat.type]
@@ -94,7 +93,9 @@ function formatVnd(amount: number): string {
   return `${new Intl.NumberFormat('vi-VN').format(amount)} ₫`
 }
 
-export function FoundationPage() {
+export function SeatSelectionPage() {
+  const { id: showtimeId } = useParams()
+  const navigate = useNavigate()
   const [selectedIds, setSelectedIds] = useState<string[]>(['E7', 'E8'])
   const [previewNotice, setPreviewNotice] = useState<string | null>(null)
 
@@ -147,7 +148,6 @@ export function FoundationPage() {
 
   return (
     <div className="grid items-stretch gap-4 lg:grid-cols-[260px_minmax(0,1fr)_316px]">
-      {/* CỘT TRÁI: Stepper 4 bước + Card poster phim */}
       <aside className="flex flex-col justify-between gap-5 rounded-2xl border border-white/10 bg-[#111726]/90 p-4">
         <div>
           <ol className="relative space-y-4">
@@ -226,9 +226,7 @@ export function FoundationPage() {
         </div>
       </aside>
 
-      {/* CỘT GIỮA: Hero Banner Phim + Sơ đồ ghế */}
       <section className="flex min-w-0 flex-col gap-4">
-        {/* Hero Banner */}
         <div className="relative flex min-h-[168px] flex-col justify-between overflow-hidden rounded-2xl border border-white/10 bg-[#111726] p-5 md:p-6">
           <TheaterHeroBackdrop />
           <div className="relative z-10 max-w-md space-y-2.5">
@@ -241,7 +239,7 @@ export function FoundationPage() {
               Hành Trình Vô Tận
             </h1>
             <p className="text-xs text-slate-300">
-              Thứ Hai, 30/11/2026 &nbsp;•&nbsp; 19:30 &nbsp;•&nbsp; Phòng chiếu 3
+              Thứ Hai, 30/11/2026 &nbsp;•&nbsp; 19:30 &nbsp;•&nbsp; Suất {showtimeId ?? 'demo'}
             </p>
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <span className="rounded-md border border-white/12 bg-white/[0.06] px-2.5 py-1 text-[11px] text-slate-200">
@@ -251,13 +249,12 @@ export function FoundationPage() {
                 Giá gốc {formatVnd(BASE_PRICE_VND)}
               </span>
               <span className="rounded-md border border-[#F59E0B]/35 bg-[#F59E0B]/10 px-2.5 py-1 text-[11px] text-amber-300">
-                Giao diện mẫu F07
+                UI Placeholder (F08)
               </span>
             </div>
           </div>
         </div>
 
-        {/* Sơ đồ chọn ghế */}
         <div className="flex flex-1 flex-col justify-between rounded-2xl border border-white/10 bg-[#111726]/90 p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-base font-semibold text-white">Chọn ghế của bạn</h2>
@@ -267,7 +264,7 @@ export function FoundationPage() {
               size="sm"
               onClick={() =>
                 setPreviewNotice(
-                  'Đã làm mới sơ đồ ghế mẫu (ở F13+ sẽ gọi GET /showtimes/:id/seats).',
+                  'Đã làm mới sơ đồ ghế mẫu (ở giai đoạn tích hợp sẽ gọi GET /showtimes/:id/seats).',
                 )
               }
               className="h-8 gap-1.5 rounded-lg border-white/15 bg-white/[0.04] px-3 text-xs text-slate-200 hover:bg-white/10"
@@ -277,7 +274,6 @@ export function FoundationPage() {
             </Button>
           </div>
 
-          {/* Màn hình cong phát sáng */}
           <div className="mt-4 flex flex-col items-center">
             <svg viewBox="0 0 520 34" className="w-full max-w-[520px]" aria-hidden="true">
               <defs>
@@ -305,10 +301,9 @@ export function FoundationPage() {
             </span>
           </div>
 
-          {/* Lưới ghế có cuộn ngang mượt trên mobile */}
           <div className="mt-5 overflow-x-auto pb-2">
             <div className="mx-auto flex min-w-[540px] max-w-[600px] flex-col gap-2">
-              {SAMPLE_SEAT_ROWS.map((rowSeats, rowIndex) => {
+              {SAMPLE_SEAT_ROWS.map((rowSeats) => {
                 const rowLabel = rowSeats[0]?.row ?? ''
                 const isCoupleRow = rowLabel === 'J'
 
@@ -352,7 +347,15 @@ export function FoundationPage() {
                               type="button"
                               disabled={isDisabled}
                               onClick={() => handleToggleSeat(seat)}
-                              aria-label={`Ghế ${seat.label}, loại ${seat.type}, ${seat.status === 'AVAILABLE' ? (isSelected ? 'Đang chọn' : 'Trống') : seat.status === 'HELD' ? 'Đang giữ 5 phút' : 'Đã đặt'}, giá ${formatVnd(getSeatPriceVnd(seat))}`}
+                              aria-label={`Ghế ${seat.label}, loại ${seat.type}, ${
+                                seat.status === 'AVAILABLE'
+                                  ? isSelected
+                                    ? 'Đang chọn'
+                                    : 'Trống'
+                                  : seat.status === 'HELD'
+                                    ? 'Đang giữ 5 phút'
+                                    : 'Đã đặt'
+                              }, giá ${formatVnd(getSeatPriceVnd(seat))}`}
                               title={`${seat.label} • ${seat.type} • ${formatVnd(getSeatPriceVnd(seat))}`}
                               className={`flex items-center justify-center rounded-md border font-mono text-[10px] font-semibold transition-all ${
                                 seat.type === 'COUPLE' ? 'h-8 w-24 gap-1.5' : 'h-7 w-7.5'
@@ -379,9 +382,7 @@ export function FoundationPage() {
                               )}
                             </button>
 
-                            {seat.aisleAfter && rowIndex >= 0 && (
-                              <span className="w-2.5 shrink-0" />
-                            )}
+                            {seat.aisleAfter && <span className="w-2.5 shrink-0" />}
                           </div>
                         )
                       })}
@@ -392,7 +393,6 @@ export function FoundationPage() {
             </div>
           </div>
 
-          {/* Chú giải (Legend) đúng chuẩn F03 & SRS */}
           <div className="mt-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 border-t border-white/10 pt-4 text-[11px] text-slate-300">
             <span className="flex items-center gap-2">
               <span className="size-4 rounded border border-white/15 bg-gradient-to-b from-[#273046] to-[#1A2133]" />
@@ -445,7 +445,6 @@ export function FoundationPage() {
         </div>
       </section>
 
-      {/* CỘT PHẢI: Lựa chọn của bạn (Your Selection) */}
       <aside className="flex flex-col justify-between gap-4">
         <div className="flex flex-1 flex-col justify-between rounded-2xl border border-white/10 bg-[#111726]/95 p-5">
           <div className="space-y-4">
@@ -531,7 +530,6 @@ export function FoundationPage() {
               )}
             </div>
 
-            {/* Bảng giá VND theo D01 & D02 */}
             <div className="space-y-2 border-t border-white/10 pt-3.5 text-xs">
               {priceBreakdown.STANDARD.count > 0 && (
                 <div className="flex items-center justify-between text-slate-300">
@@ -585,11 +583,7 @@ export function FoundationPage() {
             <Button
               type="button"
               disabled={selectedSeats.length === 0}
-              onClick={() =>
-                setPreviewNotice(
-                  `Sẵn sàng giữ ${usedCapacity} chỗ (${selectedSeats.map((s) => s.label).join(', ')}). Luồng hold 5 phút sẽ nối API POST /bookings/hold sau Phase 1.`,
-                )
-              }
+              onClick={() => navigate('/checkout/demo')}
               className="h-11 w-full gap-2 rounded-xl bg-gradient-to-r from-[#FF4D2E] to-[#F97316] text-sm font-semibold text-white shadow-[0_8px_24px_rgba(255,77,46,0.38)] hover:opacity-95 disabled:opacity-45"
             >
               <span>Giữ ghế & Thanh toán</span>
@@ -598,7 +592,6 @@ export function FoundationPage() {
           </div>
         </div>
 
-        {/* Quy định đặt vé (thay cho banner Food & Beverages ngoài phạm vi) */}
         <div className="rounded-2xl border border-white/10 bg-gradient-to-br from-[#191524] via-[#131826] to-[#111726] p-4">
           <p className="text-xs font-semibold text-amber-300">Quy định giữ ghế CineFlow</p>
           <p className="mt-1 text-[11px] leading-relaxed text-slate-300">
