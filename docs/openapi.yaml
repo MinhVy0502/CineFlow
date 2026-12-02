@@ -1,0 +1,1968 @@
+openapi: 3.0.3
+info:
+  title: CineFlow API
+  version: 0.1.0-phase1
+  description: |
+    Hợp đồng OpenAPI baseline (Phase 1 — F11) cho hệ thống đặt vé xem phim CineFlow.
+    - Member A (`MinhVy0502`): Auth (`/auth/*`), Hồ sơ (`/me`), Phim & Suất chiếu công khai (`/movies/*`, `/showtimes`, `/showtimes/{id}`), Quản trị (`/admin/users/*`, `/admin/movies/*`, `/admin/halls/*`, `/admin/seats/*`, `/admin/showtimes/*`).
+    - Member B (`minhhuy5462`): Tồn ghế & Đặt vé (`/showtimes/{id}/seats`, `/bookings/*`, `/me/bookings/*`), Quản trị Booking & Doanh thu (`/admin/bookings/*`, `/admin/statistics/revenue`, `/admin/dashboard`), Health (`/health/*`) và tích hợp hoàn thiện bản cuối.
+    - Lưu ý trạng thái: Chỉ `GET /api/v1/ping` đã triển khai ở `F09` (`x-status: implemented-in-F09`); toàn bộ endpoint còn lại mang `x-status: planned` theo đúng phạm vi Phase 1.
+
+servers:
+  - url: http://localhost:3000/api/v1
+    description: Local development server (Node 24 + Express 5 + Prisma 7)
+
+tags:
+  - name: Health & Foundation
+    description: Endpoint nền tảng (F09) và health probes (F12 — Member B)
+  - name: Auth
+    description: Đăng ký, đăng nhập, refresh token rotation, CSRF và Google Login PKCE (Member A)
+  - name: Profile
+    description: Xem và cập nhật hồ sơ người dùng đang đăng nhập (Member A)
+  - name: Catalog Public
+    description: Tra cứu phim công bố và suất chiếu khả dụng cho Guest/Customer (Member A)
+  - name: Admin Users
+    description: Quản lý và khóa/mở khóa tài khoản (Member A)
+  - name: Admin Movies
+    description: Quản lý phim và thể loại (Member A)
+  - name: Admin Halls & Seats
+    description: Quản lý phòng chiếu và sơ đồ ghế STANDARD/VIP/COUPLE (Member A)
+  - name: Admin Showtimes
+    description: Quản lý lịch chiếu, khoảng nghỉ 15 phút và giá gốc (Member A)
+  - name: Booking & Payments (Member B Baseline)
+    description: Khung giao điểm sơ đồ ghế, giữ ghế 5 phút, thanh toán mô phỏng và lịch sử vé (Member B hoàn thiện chi tiết ở F11)
+  - name: Admin Operations (Member B Baseline)
+    description: Khung giao điểm theo dõi booking, doanh thu mô phỏng và dashboard (Member B hoàn thiện chi tiết ở F11)
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT Access Token (TTL 15 phút), giữ trong bộ nhớ Frontend.
+    RefreshCookie:
+      type: apiKey
+      in: cookie
+      name: refreshToken
+      description: HttpOnly Cookie (TTL 7 ngày, SameSite=Lax, Path=/api/v1/auth).
+    CsrfHeader:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+      description: CSRF token bắt buộc kèm RefreshCookie và Origin hợp lệ cho mutation cookie-based.
+
+  parameters:
+    UuidIdPath:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+      example: cf100000-0000-4000-8000-000000000001
+    PageQuery:
+      name: page
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    LimitQuery:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+
+  schemas:
+    UserRole:
+      type: string
+      enum: [CUSTOMER, ADMIN]
+    UserStatus:
+      type: string
+      enum: [ACTIVE, LOCKED]
+    Provider:
+      type: string
+      enum: [GOOGLE]
+    MovieStatus:
+      type: string
+      enum: [DRAFT, PUBLISHED, INACTIVE]
+    CatalogStatus:
+      type: string
+      enum: [ACTIVE, INACTIVE]
+    SeatType:
+      type: string
+      enum: [STANDARD, VIP, COUPLE]
+    ShowtimeStatus:
+      type: string
+      enum: [SCHEDULED, CANCELLED, INACTIVE]
+    InventoryStatus:
+      type: string
+      enum: [AVAILABLE, HELD, BOOKED]
+    SeatDisplayStatus:
+      type: string
+      enum: [AVAILABLE, HELD, BOOKED, DISABLED]
+      description: Bổ sung trạng thái DISABLED cho ghế seats.status = INACTIVE khi hiển thị sơ đồ suất chiếu.
+    BookingStatus:
+      type: string
+      enum: [PENDING, CONFIRMED, CANCELLED, EXPIRED]
+    PaymentStatus:
+      type: string
+      enum: [SUCCESS, FAILED]
+    AgeRating:
+      type: string
+      enum: [P, K, T13, T16, T18]
+      nullable: true
+
+    ErrorDetail:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          example: VALIDATION_ERROR
+        message:
+          type: string
+          example: Dữ liệu đầu vào không hợp lệ.
+
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          $ref: '#/components/schemas/ErrorDetail'
+
+    PaginationMeta:
+      type: object
+      required: [page, limit, totalItems, totalPages]
+      properties:
+        page:
+          type: integer
+          example: 1
+        limit:
+          type: integer
+          example: 20
+        totalItems:
+          type: integer
+          example: 12
+        totalPages:
+          type: integer
+          example: 1
+
+    UserProfile:
+      type: object
+      required: [id, fullName, email, role, status, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: cf100000-0000-4000-8000-000000000101
+        fullName:
+          type: string
+          example: Nguyễn Văn An
+        email:
+          type: string
+          format: email
+          example: khachhang@example.com
+        phone:
+          type: string
+          nullable: true
+          example: '0901234567'
+        avatarUrl:
+          type: string
+          format: uri
+          nullable: true
+          example: https://example.com/avatars/user.png
+        role:
+          $ref: '#/components/schemas/UserRole'
+        status:
+          $ref: '#/components/schemas/UserStatus'
+        createdAt:
+          type: string
+          format: date-time
+          example: '2026-12-01T08:00:00.000Z'
+        updatedAt:
+          type: string
+          format: date-time
+          example: '2026-12-01T08:00:00.000Z'
+
+    RegisterRequest:
+      type: object
+      required: [fullName, email, password]
+      properties:
+        fullName:
+          type: string
+          minLength: 1
+          example: Nguyễn Văn An
+        email:
+          type: string
+          format: email
+          example: khachhang@example.com
+        password:
+          type: string
+          minLength: 8
+          format: password
+          example: MatKhauMau123!
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          example: khachhang@example.com
+        password:
+          type: string
+          minLength: 1
+          format: password
+          example: MatKhauMau123!
+
+    AuthSessionResponse:
+      type: object
+      required: [accessToken, expiresInSeconds, user]
+      properties:
+        accessToken:
+          type: string
+          description: Chuỗi JWT giả lập cho tài liệu; không ghi token thật.
+          example: <jwt-access-token-placeholder>
+        expiresInSeconds:
+          type: integer
+          example: 900
+        user:
+          $ref: '#/components/schemas/UserProfile'
+
+    RefreshTokenResponse:
+      type: object
+      required: [accessToken, expiresInSeconds]
+      properties:
+        accessToken:
+          type: string
+          example: <jwt-access-token-placeholder>
+        expiresInSeconds:
+          type: integer
+          example: 900
+
+    CsrfTokenResponse:
+      type: object
+      required: [csrfToken]
+      properties:
+        csrfToken:
+          type: string
+          example: <csrf-token-placeholder>
+
+    UpdateProfileRequest:
+      type: object
+      description: Trường vắng mặt được bỏ qua; phone/avatarUrl nhận null để xóa; fullName không nhận null hoặc chuỗi rỗng.
+      properties:
+        fullName:
+          type: string
+          minLength: 1
+          example: Nguyễn Văn An
+        phone:
+          type: string
+          nullable: true
+          example: '0901234567'
+        avatarUrl:
+          type: string
+          format: uri
+          nullable: true
+          example: null
+
+    UpdateUserStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          $ref: '#/components/schemas/UserStatus'
+
+    GenreItem:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Hành động
+
+    MovieSummary:
+      type: object
+      required: [id, title, durationMinutes, releaseDate, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: cf100000-0000-4000-8000-000000000001
+        title:
+          type: string
+          example: CineFlow · Chuyến tàu đêm
+        description:
+          type: string
+          example: Phim mẫu dùng cho môi trường local.
+        durationMinutes:
+          type: integer
+          minimum: 1
+          example: 100
+        posterUrl:
+          type: string
+          format: uri
+          nullable: true
+          example: null
+        trailerUrl:
+          type: string
+          format: uri
+          nullable: true
+          example: null
+        releaseDate:
+          type: string
+          format: date
+          example: '2026-01-01'
+        ageRating:
+          $ref: '#/components/schemas/AgeRating'
+        status:
+          $ref: '#/components/schemas/MovieStatus'
+        genres:
+          type: array
+          items:
+            $ref: '#/components/schemas/GenreItem'
+
+    MovieDetail:
+      allOf:
+        - $ref: '#/components/schemas/MovieSummary'
+        - type: object
+          required: [createdAt, updatedAt]
+          properties:
+            createdAt:
+              type: string
+              format: date-time
+            updatedAt:
+              type: string
+              format: date-time
+
+    CreateMovieRequest:
+      type: object
+      required: [title, description, durationMinutes, releaseDate]
+      properties:
+        title:
+          type: string
+          minLength: 1
+        description:
+          type: string
+          minLength: 1
+        durationMinutes:
+          type: integer
+          minimum: 1
+        posterUrl:
+          type: string
+          format: uri
+          nullable: true
+        trailerUrl:
+          type: string
+          format: uri
+          nullable: true
+        releaseDate:
+          type: string
+          format: date
+          description: Bắt buộc khi tạo phim mới.
+        ageRating:
+          $ref: '#/components/schemas/AgeRating'
+        status:
+          $ref: '#/components/schemas/MovieStatus'
+        genreIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+
+    UpdateMovieRequest:
+      type: object
+      description: Cập nhật từng phần; trường vắng mặt giữ nguyên, releaseDate không nhận null.
+      properties:
+        title:
+          type: string
+          minLength: 1
+        description:
+          type: string
+          minLength: 1
+        durationMinutes:
+          type: integer
+          minimum: 1
+        posterUrl:
+          type: string
+          format: uri
+          nullable: true
+        trailerUrl:
+          type: string
+          format: uri
+          nullable: true
+        releaseDate:
+          type: string
+          format: date
+        ageRating:
+          $ref: '#/components/schemas/AgeRating'
+        status:
+          $ref: '#/components/schemas/MovieStatus'
+        genreIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+
+    HallSummary:
+      type: object
+      required: [id, name, rowCount, columnCount, status, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: cf100000-0000-4000-8000-000000000002
+        name:
+          type: string
+          example: Phòng mẫu F10
+        rowCount:
+          type: integer
+          minimum: 1
+          example: 8
+        columnCount:
+          type: integer
+          minimum: 1
+          example: 12
+        status:
+          $ref: '#/components/schemas/CatalogStatus'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    SeatItem:
+      type: object
+      required: [id, hallId, rowLabel, seatNumber, seatCode, seatType, capacity, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: cf100000-0000-4000-8000-000000000012
+        hallId:
+          type: string
+          format: uuid
+        rowLabel:
+          type: string
+          pattern: '^[A-Z]+$'
+          example: J
+        seatNumber:
+          type: integer
+          minimum: 1
+          example: 1
+        seatCode:
+          type: string
+          description: Ghế đơn dạng A1; ghế đôi dạng J1-J2.
+          example: J1-J2
+        seatType:
+          $ref: '#/components/schemas/SeatType'
+        capacity:
+          type: integer
+          enum: [1, 2]
+          example: 2
+        status:
+          $ref: '#/components/schemas/CatalogStatus'
+
+    HallDetail:
+      allOf:
+        - $ref: '#/components/schemas/HallSummary'
+        - type: object
+          required: [seats]
+          properties:
+            seats:
+              type: array
+              items:
+                $ref: '#/components/schemas/SeatItem'
+
+    CreateHallRequest:
+      type: object
+      required: [name, rowCount, columnCount]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        rowCount:
+          type: integer
+          minimum: 1
+        columnCount:
+          type: integer
+          minimum: 1
+        status:
+          $ref: '#/components/schemas/CatalogStatus'
+
+    UpdateHallRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+        rowCount:
+          type: integer
+          minimum: 1
+        columnCount:
+          type: integer
+          minimum: 1
+        status:
+          $ref: '#/components/schemas/CatalogStatus'
+
+    CreateSeatRequest:
+      type: object
+      required: [rowLabel, seatNumber, seatType]
+      properties:
+        rowLabel:
+          type: string
+          pattern: '^[A-Z]+$'
+          example: A
+        seatNumber:
+          type: integer
+          minimum: 1
+          example: 3
+        seatType:
+          $ref: '#/components/schemas/SeatType'
+        status:
+          $ref: '#/components/schemas/CatalogStatus'
+
+    UpdateSeatRequest:
+      type: object
+      properties:
+        seatType:
+          $ref: '#/components/schemas/SeatType'
+        status:
+          $ref: '#/components/schemas/CatalogStatus'
+
+    ShowtimeItem:
+      type: object
+      required:
+        - id
+        - movieId
+        - hallId
+        - movieTitle
+        - hallName
+        - startAt
+        - endAt
+        - durationMinutesSnapshot
+        - basePrice
+        - status
+        - bookable
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: cf100000-0000-4000-8000-000000000003
+        movieId:
+          type: string
+          format: uuid
+        hallId:
+          type: string
+          format: uuid
+        movieTitle:
+          type: string
+          example: CineFlow · Chuyến tàu đêm
+        hallName:
+          type: string
+          example: Phòng mẫu F10
+        startAt:
+          type: string
+          format: date-time
+          description: Thời điểm UTC (hiển thị Asia/Ho_Chi_Minh ở FE).
+          example: '2026-12-10T12:00:00.000Z'
+        endAt:
+          type: string
+          format: date-time
+          example: '2026-12-10T13:40:00.000Z'
+        durationMinutesSnapshot:
+          type: integer
+          minimum: 1
+          example: 100
+        basePrice:
+          type: integer
+          minimum: 0
+          description: Giá gốc VND nguyên.
+          example: 80000
+        status:
+          $ref: '#/components/schemas/ShowtimeStatus'
+        bookable:
+          type: boolean
+          example: true
+
+    CreateShowtimeRequest:
+      type: object
+      required: [movieId, hallId, startAt, basePrice]
+      properties:
+        movieId:
+          type: string
+          format: uuid
+        hallId:
+          type: string
+          format: uuid
+        startAt:
+          type: string
+          format: date-time
+        basePrice:
+          type: integer
+          minimum: 0
+          example: 80000
+
+    UpdateShowtimeRequest:
+      type: object
+      description: Không sửa giá/phòng/giờ làm sai lệch booking đã phát sinh.
+      properties:
+        hallId:
+          type: string
+          format: uuid
+        startAt:
+          type: string
+          format: date-time
+        basePrice:
+          type: integer
+          minimum: 0
+        status:
+          $ref: '#/components/schemas/ShowtimeStatus'
+
+    HealthLiveResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          example: ok
+
+    HealthReadyResponse:
+      type: object
+      required: [status, database]
+      properties:
+        status:
+          type: string
+          example: ready
+        database:
+          type: string
+          example: up
+
+  responses:
+    BadRequestError:
+      description: Yêu cầu không hợp lệ (`400 VALIDATION_ERROR` / `INVALID_JSON` / `CAPACITY_LIMIT`)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    UnauthorizedError:
+      description: Chưa xác thực hoặc token/cookie hết hạn (`401 AUTH_REQUIRED` / `TOKEN_EXPIRED`)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    ForbiddenError:
+      description: Không đủ quyền hoặc tài khoản bị khóa (`403 ROLE_FORBIDDEN` / `ACCOUNT_INACTIVE` / `OWNERSHIP_FORBIDDEN`)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    NotFoundError:
+      description: Không tìm thấy tài nguyên (`404 NOT_FOUND`)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    ConflictError:
+      description: Xung đột dữ liệu hoặc trạng thái (`409 SEAT_CONFLICT` / `SHOWTIME_CLOSED` / `SCHEDULE_CONFLICT` / `HISTORY_RESTRICTED`)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+
+paths:
+  # =====================================================================
+  # 1. FOUNDATION & HEALTH (F09 IMPLEMENTED / F12 MEMBER B)
+  # =====================================================================
+  /ping:
+    get:
+      tags: [Health & Foundation]
+      summary: Kiểm tra nền tảng Express (đã triển khai ở F09)
+      operationId: getPing
+      x-owner: B
+      x-status: implemented-in-F09
+      responses:
+        '200':
+          description: Process Express hoạt động
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message]
+                properties:
+                  message:
+                    type: string
+                    example: pong
+
+  /health/live:
+    get:
+      tags: [Health & Foundation]
+      summary: Liveness probe (F12 — Member B chi tiết hóa)
+      operationId: getHealthLive
+      x-owner: B
+      x-status: planned
+      responses:
+        '200':
+          description: Process đang chạy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthLiveResponse'
+
+  /health/ready:
+    get:
+      tags: [Health & Foundation]
+      summary: Readiness probe kiểm tra PostgreSQL (F12 & F13 — Member B chi tiết hóa)
+      operationId: getHealthReady
+      x-owner: B
+      x-status: planned
+      responses:
+        '200':
+          description: PostgreSQL sẵn sàng
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthReadyResponse'
+        '503':
+          description: Không kết nối được PostgreSQL (`SERVICE_UNAVAILABLE`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  # =====================================================================
+  # 2. AUTH & PROFILE (MEMBER A)
+  # =====================================================================
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Đăng ký tài khoản Customer bằng email và mật khẩu (`FR-01`)
+      operationId: registerCustomer
+      x-owner: A
+      x-status: planned
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Tạo tài khoản `CUSTOMER` thành công; set HttpOnly refresh cookie
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSessionResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Đăng nhập bằng email và mật khẩu (`FR-02`)
+      operationId: loginWithEmail
+      x-owner: A
+      x-status: planned
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Đăng nhập thành công; trả Access Token và set HttpOnly refresh cookie
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSessionResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+
+  /auth/csrf:
+    get:
+      tags: [Auth]
+      summary: Lấy CSRF token phục vụ refresh/logout theo phiên cookie (`F04`)
+      operationId: getCsrfToken
+      x-owner: A
+      x-status: planned
+      responses:
+        '200':
+          description: Trả CSRF token cho Origin hợp lệ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CsrfTokenResponse'
+
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Cấp Access Token mới và xoay vòng Refresh Token (`FR-02`)
+      operationId: refreshAccessToken
+      x-owner: A
+      x-status: planned
+      security:
+        - RefreshCookie: []
+          CsrfHeader: []
+      responses:
+        '200':
+          description: Refresh thành công; xoay vòng cookie mới
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefreshTokenResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Đăng xuất và thu hồi refresh session hiện tại (`FR-02`)
+      operationId: logoutSession
+      x-owner: A
+      x-status: planned
+      security:
+        - RefreshCookie: []
+          CsrfHeader: []
+      responses:
+        '204':
+          description: Đã thu hồi refresh session và xóa cookie
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+
+  /auth/google:
+    get:
+      tags: [Auth]
+      summary: Khởi tạo luồng Google OAuth Authorization Code + PKCE (`FR-03`)
+      operationId: startGoogleOAuth
+      x-owner: A
+      x-status: planned
+      responses:
+        '302':
+          description: Điều hướng tới Google OAuth consent screen
+
+  /auth/google/callback:
+    get:
+      tags: [Auth]
+      summary: Xử lý callback từ Google OAuth (`FR-03`)
+      operationId: handleGoogleOAuthCallback
+      x-owner: A
+      x-status: planned
+      parameters:
+        - name: code
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '302':
+          description: Thiết lập HttpOnly refresh cookie (hoặc lỗi không tự liên kết) và điều hướng về Frontend
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+
+  /me:
+    get:
+      tags: [Profile]
+      summary: Lấy thông tin hồ sơ người dùng đang đăng nhập (`FR-04`)
+      operationId: getMyProfile
+      x-owner: A
+      x-status: planned
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Thông tin hồ sơ cá nhân
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+    patch:
+      tags: [Profile]
+      summary: Cập nhật fullName, phone hoặc avatarUrl của tài khoản đang đăng nhập (`FR-04`)
+      operationId: updateMyProfile
+      x-owner: A
+      x-status: planned
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProfileRequest'
+      responses:
+        '200':
+          description: Hồ sơ sau cập nhật
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+
+  # =====================================================================
+  # 3. PUBLIC CATALOG: MOVIES & SHOWTIMES (MEMBER A)
+  # =====================================================================
+  /movies:
+    get:
+      tags: [Catalog Public]
+      summary: Danh sách phim đã công bố (`FR-06`)
+      operationId: listPublishedMovies
+      x-owner: A
+      x-status: planned
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: genreId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: phase
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [NOW_SHOWING, COMING_SOON]
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/LimitQuery'
+      responses:
+        '200':
+          description: Danh sách phim `PUBLISHED` kèm phân trang
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, pagination]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MovieSummary'
+                  pagination:
+                    $ref: '#/components/schemas/PaginationMeta'
+
+  /movies/{id}:
+    get:
+      tags: [Catalog Public]
+      summary: Chi tiết phim đang công bố (`FR-06`)
+      operationId: getPublishedMovieById
+      x-owner: A
+      x-status: planned
+      parameters:
+        - $ref: '#/components/parameters/UuidIdPath'
+      responses:
+        '200':
+          description: Thông tin chi tiết phim
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MovieDetail'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  /showtimes:
+    get:
+      tags: [Catalog Public]
+      summary: Danh sách suất chiếu khả dụng để đặt theo phim hoặc ngày (`FR-10`)
+      operationId: listBookableShowtimes
+      x-owner: A
+      x-status: planned
+      parameters:
+        - name: movieId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: date
+          in: query
+          required: false
+          description: Ngày lọc theo múi giờ Asia/Ho_Chi_Minh (`YYYY-MM-DD`).
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Các suất `SCHEDULED` còn hiệu lực (`startAt > now`)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ShowtimeItem'
+
+  /showtimes/{id}:
+    get:
+      tags: [Catalog Public]
+      summary: Thông tin chi tiết một suất chiếu (`FR-10`)
+      operationId: getShowtimeById
+      x-owner: A
+      x-status: planned
+      parameters:
+        - $ref: '#/components/parameters/UuidIdPath'
+      responses:
+        '200':
+          description: Chi tiết suất chiếu
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShowtimeItem'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  # =====================================================================
+  # 4. ADMIN CATALOG & USERS (MEMBER A)
+  # =====================================================================
+  /admin/users:
+    get:
+      tags: [Admin Users]
+      summary: Danh sách và tìm kiếm tài khoản (`FR-05`)
+      operationId: adminListUsers
+      x-owner: A
+      x-status: planned
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: role
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/UserRole'
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/UserStatus'
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/LimitQuery'
+      responses:
+        '200':
+          description: Danh sách user phân trang
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, pagination]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/UserProfile'
+                  pagination:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+
+  /admin/users/{id}/status:
+    patch:
+      tags: [Admin Users]
+      summary: Khóa hoặc mở khóa tài khoản và thu hồi refresh sessions khi LOCKED (`FR-05`)
+      operationId: adminUpdateUserStatus
+      x-owner: A
+      x-status: planned
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UuidIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserStatusRequest'
+      responses:
+        '200':
+          description: Trạng thái tài khoản sau cập nhật
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+
+  /admin/movies:
+    get:
+      tags: [Admin Movies]
+      summary: Danh sách tất cả phim kể cả DRAFT/INACTIVE (`FR-07`)
+      operationId: adminListMovies
+      x-owner: A
+      x-status: planned
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/MovieStatus'
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/LimitQuery'
+      responses:
+        '200':
+          description: Danh sách phim phân trang
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, pagination]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MovieDetail'
+                  pagination:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+    post:
+      tags: [Admin Movies]
+      summary: Tạo phim mới (`FR-07`)
+      operationId: adminCreateMovie
+      x-owner: A
+      x-status: planned
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMovieRequest'
+      responses:
+        '201':
+          description: Phim vừa tạo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MovieDetail'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+
+  /admin/movies/{id}:
+    get:
+      tags: [Admin Movies]
+      summary: Chi tiết phim cho Admin (`FR-07`)
+      operationId: adminGetMovieById
+      x-owner: A
+      x-status: planned
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UuidIdPath'
+      responses:
+        '200':
+          description: Chi tiết phim
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MovieDetail'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+    patch:
+      tags: [Admin Movies]
+      summary: Cập nhật thông tin hoặc trạng thái phim (`FR-07`)
+      operationId: adminUpdateMovie
+      x-owner: A
+      x-status: planned
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UuidIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMovieRequest'
+      responses:
+        '200':
+          description: Phim sau cập nhật
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MovieDetail'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+    delete:
+      tags: [Admin Movies]
+      summary: Xóa phim khi chưa có suất chiếu lịch sử (`FR-07`)
+      operationId: adminDeleteMovie
+      x-owner: A
+      x-status: planned
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UuidIdPath'
+      responses:
+        '204':
+          description: Đã xóa phim chưa có lịch sử
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+
+  /admin/halls:
+    get:
+      tags: [Admin Halls & Seats]
+      summary: Danh sách phòng chiếu (`FR-08`)
+      operationId: adminListHalls
+      x-owner: A
+      x-status: planned
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/CatalogStatus'
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/LimitQuery'
+      responses:
+        '200':
+          description: Danh sách phòng chiếu
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, pagination]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/HallSummary'
+                  pagination:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+    post:
+      tags: [Admin Halls & Seats]
+      summary: Tạo phòng chiếu mới (`FR-08`)
+      operationId: adminCreateHall
+      x-owner: A
+      x-status: planned
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateHallRequest'
+      responses:
+        '201':
+          description: Phòng chiếu vừa tạo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HallSummary'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+
+  /admin/halls/{id}:
+    get:
+      tags: [Admin Halls & Seats]
+      summary: Chi tiết phòng chiếu kèm danh sách ghế (`FR-08`)
+      operationId: adminGetHallById
+      x-owner: A
+      x-status: planned
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UuidIdPath'
+      responses:
+        '200':
+          description: Chi tiết phòng và ghế
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HallDetail'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+    patch:
+      tags: [Admin Halls & Seats]
+      summary: Cập nhật thông tin/trạng thái phòng chiếu (`FR-08`)
+      operationId: adminUpdateHall
+      x-owner: A
+      x-status: planned
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UuidIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateHallRequest'
+      responses:
+        '200':
+          description: Phòng chiếu sau cập nhật
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HallSummary'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+    delete:
+      tags: [Admin Halls & Seats]
+      summary: Xóa phòng chiếu khi chưa có ghế/suất chiếu lịch sử (`FR-08`)
+      operationId: adminDeleteHall
+      x-owner: A
+      x-status: planned
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UuidIdPath'
+      responses:
+        '204':
+          description: Đã xóa phòng chiếu
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+
+  /admin/halls/{id}/seats:
+    get:
+      tags: [Admin Halls & Seats]
+      summary: Danh sách ghế vật lý trong phòng (`FR-08`)
+      operationId: adminListHallSeats
+      x-owner: A
+      x-status: planned
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UuidIdPath'
+      responses:
+        '200':
+          description: Sơ đồ ghế vật lý của phòng
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [hallId, rowCount, columnCount, items]
+                properties:
+                  hallId:
+                    type: string
+                    format: uuid
+                  rowCount:
+                    type: integer
+                  columnCount:
+                    type: integer
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SeatItem'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+    post:
+      tags: [Admin Halls & Seats]
+      summary: Thêm ghế (STANDARD/VIP/COUPLE) vào phòng dưới khóa hall (`FR-08`)
+      operationId: adminCreateHallSeat
+      x-owner: A
+      x-status: planned
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UuidIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSeatRequest'
+      responses:
+        '201':
+          description: Ghế vừa tạo (chặn chồng vị trí bởi seats_nonoverlap)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeatItem'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+
+  /admin/seats/{id}:
+    patch:
+      tags: [Admin Halls & Seats]
+      summary: Cập nhật trạng thái hoặc loại ghế khi chưa khóa lịch sử (`FR-08`)
+      operationId: adminUpdateSeat
+      x-owner: A
+      x-status: planned
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UuidIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSeatRequest'
+      responses:
+        '200':
+          description: Ghế sau cập nhật
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeatItem'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+    delete:
+      tags: [Admin Halls & Seats]
+      summary: Xóa ghế khi chưa từng tham chiếu trong showtime_seats (`FR-08`)
+      operationId: adminDeleteSeat
+      x-owner: A
+      x-status: planned
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UuidIdPath'
+      responses:
+        '204':
+          description: Đã xóa ghế
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+
+  /admin/showtimes:
+    get:
+      tags: [Admin Showtimes]
+      summary: Danh sách tất cả suất chiếu cho Admin (`FR-09`)
+      operationId: adminListShowtimes
+      x-owner: A
+      x-status: planned
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: movieId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: hallId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/ShowtimeStatus'
+        - name: date
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/LimitQuery'
+      responses:
+        '200':
+          description: Danh sách suất chiếu phân trang
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, pagination]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ShowtimeItem'
+                  pagination:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+    post:
+      tags: [Admin Showtimes]
+      summary: Tạo suất chiếu mới (khóa hall, nghỉ >= 15 phút, khởi tạo showtime_seats AVAILABLE) (`FR-09`)
+      operationId: adminCreateShowtime
+      x-owner: A
+      x-status: planned
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateShowtimeRequest'
+      responses:
+        '201':
+          description: Suất chiếu và inventory vừa tạo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShowtimeItem'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+
+  /admin/showtimes/{id}:
+    get:
+      tags: [Admin Showtimes]
+      summary: Chi tiết suất chiếu cho Admin (`FR-09`)
+      operationId: adminGetShowtimeById
+      x-owner: A
+      x-status: planned
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UuidIdPath'
+      responses:
+        '200':
+          description: Chi tiết suất chiếu
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShowtimeItem'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+    patch:
+      tags: [Admin Showtimes]
+      summary: Cập nhật hoặc ngừng bán suất chiếu (halls -> showtimes lock) (`FR-09`)
+      operationId: adminUpdateShowtime
+      x-owner: A
+      x-status: planned
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UuidIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateShowtimeRequest'
+      responses:
+        '200':
+          description: Suất chiếu sau cập nhật
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShowtimeItem'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+    delete:
+      tags: [Admin Showtimes]
+      summary: Xóa suất chiếu khi chưa phát sinh booking (`FR-09`)
+      operationId: adminDeleteShowtime
+      x-owner: A
+      x-status: planned
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UuidIdPath'
+      responses:
+        '204':
+          description: Đã xóa suất chiếu chưa có booking
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+
+  # =====================================================================
+  # 5. MEMBER B SECTION (PLACEHOLDER KHUNG GIAO ĐIỂM — B CHI TIẾT HÓA DTO Ở F11)
+  # =====================================================================
+  /showtimes/{id}/seats:
+    get:
+      tags: [Booking & Payments (Member B Baseline)]
+      summary: Xem sơ đồ và trạng thái ghế theo suất gồm ô DISABLED cho ghế INACTIVE (`FR-11` — Member B hoàn thiện DTO)
+      operationId: getShowtimeSeats
+      x-owner: B
+      x-status: planned
+      parameters:
+        - $ref: '#/components/parameters/UuidIdPath'
+      responses:
+        '200':
+          description: Sơ đồ ghế (seatId, rowLabel, seatNumber, seatCode, seatType, capacity, status, unitPrice) và serverTime
+          content:
+            application/json:
+              schema:
+                type: object
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+
+  /bookings/hold:
+    post:
+      tags: [Booking & Payments (Member B Baseline)]
+      summary: Giữ ghế tối đa 5 phút (all-or-nothing, tối đa 8 chỗ) (`FR-12` — Member B hoàn thiện DTO)
+      operationId: holdSeats
+      x-owner: B
+      x-status: planned
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Booking PENDING kèm item snapshots, totalAmount, holdExpiresAt và serverTime
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+
+  /bookings/{id}/cancel:
+    post:
+      tags: [Booking & Payments (Member B Baseline)]
+      summary: Hủy hold đang PENDING (`FR-13` — Member B hoàn thiện DTO)
+      operationId: cancelBookingHold
+      x-owner: B
+      x-status: planned
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UuidIdPath'
+      responses:
+        '200':
+          description: Booking đã chuyển CANCELLED và giải phóng ghế
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+
+  /bookings/{id}/payments:
+    post:
+      tags: [Booking & Payments (Member B Baseline)]
+      summary: Thanh toán mô phỏng SUCCESS/FAILED kèm idempotencyKey (`FR-14`, `FR-15` — Member B hoàn thiện DTO)
+      operationId: payMockBooking
+      x-owner: B
+      x-status: planned
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UuidIdPath'
+      responses:
+        '200':
+          description: Kết quả attempt mô phỏng (SUCCESS + CONFIRMED + bookingCode hoặc FAILED còn hạn hold)
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+
+  /me/bookings:
+    get:
+      tags: [Booking & Payments (Member B Baseline)]
+      summary: Danh sách lịch sử vé của Customer đang đăng nhập (`FR-16` — Member B hoàn thiện DTO)
+      operationId: listMyBookings
+      x-owner: B
+      x-status: planned
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Danh sách booking của chủ tài khoản
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+  /me/bookings/{id}:
+    get:
+      tags: [Booking & Payments (Member B Baseline)]
+      summary: Chi tiết booking và mã vé của chủ sở hữu (`FR-15`, `FR-16` — Member B hoàn thiện DTO)
+      operationId: getMyBookingById
+      x-owner: B
+      x-status: planned
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UuidIdPath'
+      responses:
+        '200':
+          description: Chi tiết booking snapshot và bookingCode nếu CONFIRMED
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  /admin/bookings:
+    get:
+      tags: [Admin Operations (Member B Baseline)]
+      summary: Danh sách và lọc booking cho Admin (`FR-17` — Member B hoàn thiện DTO)
+      operationId: adminListBookings
+      x-owner: B
+      x-status: planned
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Danh sách booking phân trang
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+
+  /admin/bookings/{id}:
+    get:
+      tags: [Admin Operations (Member B Baseline)]
+      summary: Chi tiết booking cho Admin (`FR-17` — Member B hoàn thiện DTO)
+      operationId: adminGetBookingById
+      x-owner: B
+      x-status: planned
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UuidIdPath'
+      responses:
+        '200':
+          description: Chi tiết booking kèm lịch sử payment attempts
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  /admin/statistics/revenue:
+    get:
+      tags: [Admin Operations (Member B Baseline)]
+      summary: Thống kê doanh thu mô phỏng SUCCESS-only theo [from, to) Asia/Ho_Chi_Minh (`FR-18` — Member B hoàn thiện DTO)
+      operationId: adminGetRevenueStatistics
+      x-owner: B
+      x-status: planned
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Tổng doanh thu, số booking xác nhận, tổng vé (COUPLE tính 2) và chuỗi thời gian
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+
+  /admin/dashboard:
+    get:
+      tags: [Admin Operations (Member B Baseline)]
+      summary: Tổng quan dashboard Admin (`FR-19` — Member B hoàn thiện DTO)
+      operationId: adminGetDashboardSummary
+      x-owner: B
+      x-status: planned
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Số liệu tổng quan thực tế từ DB
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
