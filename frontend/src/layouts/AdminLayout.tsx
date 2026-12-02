@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Armchair,
   ArrowLeft,
@@ -28,7 +28,34 @@ const ADMIN_NAV_ITEMS = [
 
 export function AdminLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const menuButtonRef = useRef<HTMLButtonElement>(null)
+  const closeButtonRef = useRef<HTMLButtonElement>(null)
   const location = useLocation()
+
+  function openMobileDrawer() {
+    setSidebarOpen(true)
+    requestAnimationFrame(() => closeButtonRef.current?.focus())
+  }
+
+  function closeMobileDrawer(restoreFocus = false) {
+    setSidebarOpen(false)
+    if (restoreFocus) {
+      requestAnimationFrame(() => menuButtonRef.current?.focus())
+    }
+  }
+
+  useEffect(() => {
+    if (!sidebarOpen) return
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        closeMobileDrawer(true)
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [sidebarOpen])
 
   const activeNav =
     ADMIN_NAV_ITEMS.find((item) =>
@@ -41,26 +68,29 @@ export function AdminLayout() {
         {sidebarOpen && (
           <div
             aria-hidden="true"
-            onClick={() => setSidebarOpen(false)}
+            onClick={() => closeMobileDrawer(true)}
             className="fixed inset-0 z-30 bg-slate-900/35 lg:hidden"
           />
         )}
 
         <aside
-          className={`fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 flex-col border-r border-border bg-sidebar text-sidebar-foreground transition-transform lg:static lg:translate-x-0 ${
-            sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+          id="admin-navigation-drawer"
+          aria-label="Thanh bên quản trị"
+          className={`fixed inset-y-0 left-0 z-40 w-64 shrink-0 flex-col border-r border-border bg-sidebar text-sidebar-foreground transition-transform lg:static lg:flex lg:translate-x-0 ${
+            sidebarOpen ? 'flex translate-x-0' : 'hidden -translate-x-full'
           }`}
         >
           <div className="flex h-16 items-center justify-between border-b border-border px-4">
-            <Link to="/admin" onClick={() => setSidebarOpen(false)}>
+            <Link to="/admin" onClick={() => closeMobileDrawer(false)}>
               <CineFlowLogo theme="admin" subtitle="Admin Portal" />
             </Link>
             <Button
+              ref={closeButtonRef}
               type="button"
               variant="ghost"
               size="icon"
               aria-label="Đóng thanh điều hướng"
-              onClick={() => setSidebarOpen(false)}
+              onClick={() => closeMobileDrawer(true)}
               className="lg:hidden"
             >
               <X className="size-4" />
@@ -75,7 +105,7 @@ export function AdminLayout() {
                   key={item.to}
                   to={item.to}
                   end={item.end}
-                  onClick={() => setSidebarOpen(false)}
+                  onClick={() => closeMobileDrawer(false)}
                   className={({ isActive }) =>
                     `flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors ${
                       isActive
@@ -92,7 +122,7 @@ export function AdminLayout() {
           </nav>
 
           <div className="border-t border-border p-3">
-            <Link to="/" onClick={() => setSidebarOpen(false)}>
+            <Link to="/" onClick={() => closeMobileDrawer(false)}>
               <Button
                 type="button"
                 variant="outline"
@@ -109,11 +139,14 @@ export function AdminLayout() {
           <header className="flex h-16 items-center justify-between gap-3 border-b border-border bg-card px-4 md:px-6">
             <div className="flex items-center gap-3">
               <Button
+                ref={menuButtonRef}
                 type="button"
                 variant="outline"
                 size="icon"
                 aria-label="Mở menu quản trị"
-                onClick={() => setSidebarOpen(true)}
+                aria-expanded={sidebarOpen}
+                aria-controls="admin-navigation-drawer"
+                onClick={openMobileDrawer}
                 className="lg:hidden"
               >
                 <Menu className="size-4" />
