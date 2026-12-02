@@ -40,8 +40,15 @@ describe("F09", () => {
     expect(res.headers["access-control-allow-origin"]).toBeUndefined();
   });
   it("validates port and origin on startup", () => {
-    expect(readConfig({})).toEqual({ PORT: 3000, FRONTEND_ORIGIN: origin });
-    expect(() => readConfig({ PORT: "65536" })).toThrow();
-    expect(() => readConfig({ FRONTEND_ORIGIN: origin + "/path" })).toThrow();
+    const DATABASE_URL = "postgresql://user:placeholder@localhost:5432/test";
+    expect(readConfig({ DATABASE_URL })).toEqual({
+      DATABASE_URL,
+      PORT: 3000,
+      FRONTEND_ORIGIN: origin,
+    });
+    expect(() => readConfig({ DATABASE_URL, PORT: "65536" })).toThrow();
+    expect(() =>
+      readConfig({ DATABASE_URL, FRONTEND_ORIGIN: origin + "/path" }),
+    ).toThrow();
   });
 });
