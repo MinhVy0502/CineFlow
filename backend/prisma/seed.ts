@@ -1,8 +1,14 @@
 import "dotenv/config";
+import argon2 from "argon2";
 import { database } from "../src/common/database.js";
+import { readAdminSeedConfig } from "../src/config/env.js";
 import { SeatType } from "../src/generated/prisma/client.js";
 
 const db = database();
+const adminSeedConfig = readAdminSeedConfig(process.env);
+const adminPasswordHash = adminSeedConfig
+  ? await argon2.hash(adminSeedConfig.password, { type: argon2.argon2id })
+  : null;
 // Stable fixture IDs keep a rerun independent of titles, prices or today's date.
 const id = (n: number) =>
   "cf100000-0000-4000-8000-" + String(n).padStart(12, "0");
@@ -13,6 +19,24 @@ const seats = [
 ];
 try {
   await db.$transaction(async (tx) => {
+    if (adminSeedConfig && adminPasswordHash) {
+      await tx.user.upsert({
+        where: { email: adminSeedConfig.email },
+        update: {
+          fullName: adminSeedConfig.fullName,
+          passwordHash: adminPasswordHash,
+          role: "ADMIN",
+          status: "ACTIVE",
+        },
+        create: {
+          fullName: adminSeedConfig.fullName,
+          email: adminSeedConfig.email,
+          passwordHash: adminPasswordHash,
+          role: "ADMIN",
+          status: "ACTIVE",
+        },
+      });
+    }
     await tx.seatTypeSurcharge.createMany({
       data: [
         { seatType: "STANDARD", surcharge: 0 },

@@ -126,4 +126,30 @@ Mọi response lỗi trả về định dạng JSON thống nhất:
 
 - [x] Thành viên A và B rà soát xong các quy ước DTO, phòng/ghế `COUPLE`, `INACTIVE`, thứ tự khóa, `clock_timestamp()` và replay qua `PR #18`, `PR #19`, `PR #21`.
 - [x] Migration & ràng buộc PostgreSQL tương ứng đã được kiểm chứng thực tế trên máy B (`Node 24.11.0`, `PostgreSQL 18.4`) và máy A (`Node 24.20.0`, `PostgreSQL 18.6`) ở `PR #24`.
-- [ ] Hai bên xác nhận PR `F06` vào `develop` và dùng làm căn cứ viết đặc tả OpenAPI (`F11`).
+- [x] Hai bên xác nhận PR `F06` vào `develop` và dùng làm căn cứ viết đặc tả OpenAPI (`F11`).
+
+---
+
+## 8. Hợp đồng tích hợp Phase 2 (`P2-00` — [Issue #34](https://github.com/MinhVy0502/CineFlow/issues/34))
+
+### 8.1. Phân chia thư mục & module (`Backend` & `Frontend`)
+- **Phần dùng chung (`P2-00`, cả hai giữ nguyên chuẩn):**
+  - Backend: `src/common/api-error.ts`, `src/common/database.ts`, `src/common/transaction.ts`, `src/config/env.ts`, `src/middlewares/errors.ts`, `src/middlewares/auth.ts`, `src/middlewares/validate.ts`, `src/types/express.d.ts`.
+  - Frontend: `src/lib/env.ts`, `src/lib/api-client.ts`, `src/routes/ProtectedRouteBoundary.tsx`, `src/layouts/{CustomerLayout,AdminLayout}.tsx`.
+- **Module Member A (`FR-01`–`FR-10`):**
+  - Backend: `src/modules/auth/*`, `src/modules/users/*`, `src/modules/movies/*`, `src/modules/halls/*`, `src/modules/seats/*`, `src/modules/showtimes/*`.
+  - Frontend: `src/features/auth/*`, `src/features/users/*`, `src/features/movies/*`, `src/features/admin/AdminCatalogPages.tsx` (hoặc tách module tương ứng).
+- **Module Member B (`FR-11`–`FR-19`):**
+  - Backend: `src/modules/health/*`, `src/modules/booking/*`, `src/modules/payments/*`, `src/modules/tickets/*`, `src/modules/reports/*`.
+  - Frontend: `src/features/booking/*`, `src/features/tickets/*`, `src/features/admin/AdminOperationsPages.tsx`, `src/features/admin/AdminDashboardPage.tsx`.
+
+### 8.2. Chuỗi middleware, JWT claims & Retry Transaction (`A15-01`–`A15-06`)
+- **Pipeline chuẩn cho route có bảo vệ:**
+  `requireAllowedOrigin` *(trên cookie/auth mutations)* → `authenticate` → `authorizeRole(...roles)` → `validateBody` / `validateQuery` / `validateParams` → `controller` → `service`.
+- **JWT Access claims (`A15-02`, `A15-03`):**
+  - Signing algorithm cố định `HS256` (`alg` allowlist phía server, `typ: "JWT"` + payload `typ: "access"`), `iss: JWT_ISSUER`, `aud: JWT_AUDIENCE`, `sub: userId`, `role`, `familyId`, `exp` (`15 phút`), kiểm tra `clockTolerance: 0`.
+  - Middleware `authenticate` kiểm tra user còn `ACTIVE` và `familyId` còn ít nhất một dòng `refresh_sessions` chưa `revoked_at` và còn hạn theo `clock_timestamp()` PostgreSQL; service nghiệp vụ tiếp tục recheck `ACTIVE` / ownership dưới lock giao dịch (`A15-05`).
+- **Retry transaction (`A15-06`):** Dùng `withTransactionRetry(db, fn, { maxRetries: 2 })` trong `backend/src/common/transaction.ts`, **chỉ retry khi PostgreSQL trả SQLSTATE `40001` hoặc `40P01` sau khi `$transaction` đã rollback hoàn toàn**, tối đa `2` lần thử lại (`3` lần chạy tổng), vẫn tuân thủ thứ tự khóa `users → halls → showtimes → bookings → showtime_seats`.
+- **Frontend API client:** `apiRequest` tự đính kèm `Authorization: Bearer <accessToken>`, `X-CSRF-Token` (khi cấu hình mutation CSRF), `credentials: "include"`, xử lý cancellation (`AbortError`) tách biệt `NETWORK_ERROR`, hỗ trợ `Blob`/`ArrayBuffer`, và thực hiện **single-flight refresh** khi gặp `401` (nhiều request song song chỉ gọi `POST /auth/refresh` 1 lần).
+- **Seed `ADMIN` idempotent:** `backend/prisma/seed.ts` đọc biến cấu hình local (`ADMIN_SEED_EMAIL`, `ADMIN_SEED_PASSWORD`, `ADMIN_SEED_FULL_NAME`), hash bằng `argon2id` và chỉ upsert `ADMIN` khi biến local được khai báo (tuyệt đối không commit mật khẩu vào `.env.example` hay Git).
+

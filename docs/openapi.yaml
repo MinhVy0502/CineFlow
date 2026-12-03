@@ -650,6 +650,402 @@ components:
           type: string
           example: up
 
+    ShowtimeSeatNode:
+      type: object
+      required: [seatId, rowLabel, seatNumber, seatCode, seatType, capacity, status, unitPrice]
+      properties:
+        seatId:
+          type: string
+          format: uuid
+        rowLabel:
+          type: string
+          example: J
+        seatNumber:
+          type: integer
+          minimum: 1
+          example: 1
+        seatCode:
+          type: string
+          example: J1-J2
+        seatType:
+          $ref: '#/components/schemas/SeatType'
+        capacity:
+          type: integer
+          enum: [1, 2]
+          example: 2
+        status:
+          $ref: '#/components/schemas/SeatDisplayStatus'
+        unitPrice:
+          type: integer
+          minimum: 0
+          description: Giá theo VND nguyên (= capacity * basePrice + surcharge). Ghế DISABLED vẫn trả kèm unitPrice dự kiến hoặc 0 tùy quy ước hiển thị, không cho giữ ghế.
+          example: 200000
+
+    ShowtimeSeatsResponse:
+      type: object
+      required: [showtime, hall, maxCapacityPerBooking, serverTime, seats]
+      properties:
+        showtime:
+          $ref: '#/components/schemas/ShowtimeItem'
+        hall:
+          type: object
+          required: [id, name, rowCount, columnCount]
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+              example: Phòng mẫu F10
+            rowCount:
+              type: integer
+              example: 8
+            columnCount:
+              type: integer
+              example: 12
+        maxCapacityPerBooking:
+          type: integer
+          example: 8
+        serverTime:
+          type: string
+          format: date-time
+          description: Thời gian server/DB chuẩn UTC dùng đồng bộ countdown trên FE.
+        seats:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShowtimeSeatNode'
+
+    HoldSeatsRequest:
+      type: object
+      required: [showtimeId, seatIds]
+      properties:
+        showtimeId:
+          type: string
+          format: uuid
+        seatIds:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items:
+            type: string
+            format: uuid
+
+    BookingItemSummary:
+      type: object
+      required:
+        - seatId
+        - seatCode
+        - seatType
+        - capacity
+        - basePrice
+        - surcharge
+        - unitPrice
+      properties:
+        seatId:
+          type: string
+          format: uuid
+        seatCode:
+          type: string
+          example: J1-J2
+        seatType:
+          $ref: '#/components/schemas/SeatType'
+        capacity:
+          type: integer
+          enum: [1, 2]
+        basePrice:
+          type: integer
+          example: 80000
+        surcharge:
+          type: integer
+          example: 40000
+        unitPrice:
+          type: integer
+          example: 200000
+
+    PaymentAttemptSummary:
+      type: object
+      required: [id, status, amount, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/PaymentStatus'
+        amount:
+          type: integer
+          example: 200000
+        paidAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+
+    BookingDetailResponse:
+      type: object
+      required:
+        - id
+        - showtimeId
+        - status
+        - holdExpiresAt
+        - serverTime
+        - movieTitleSnapshot
+        - hallNameSnapshot
+        - startAtSnapshot
+        - endAtSnapshot
+        - totalAmount
+        - totalCapacity
+        - items
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        showtimeId:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/BookingStatus'
+        bookingCode:
+          type: string
+          nullable: true
+          description: Chỉ cấp khi booking CONFIRMED (định dạng CF-XXXXXXXXXX).
+          example: CF-9X7K2M4P1Q
+        holdExpiresAt:
+          type: string
+          format: date-time
+        confirmedAt:
+          type: string
+          format: date-time
+          nullable: true
+        serverTime:
+          type: string
+          format: date-time
+        movieTitleSnapshot:
+          type: string
+          example: CineFlow · Chuyến tàu đêm
+        hallNameSnapshot:
+          type: string
+          example: Phòng mẫu F10
+        startAtSnapshot:
+          type: string
+          format: date-time
+        endAtSnapshot:
+          type: string
+          format: date-time
+        totalAmount:
+          type: integer
+          example: 200000
+        totalCapacity:
+          type: integer
+          example: 2
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/BookingItemSummary'
+        payments:
+          type: array
+          items:
+            $ref: '#/components/schemas/PaymentAttemptSummary'
+        createdAt:
+          type: string
+          format: date-time
+
+    BookingUserSummary:
+      type: object
+      required: [id, fullName, email]
+      properties:
+        id:
+          type: string
+          format: uuid
+        fullName:
+          type: string
+        email:
+          type: string
+          format: email
+
+    BookingSummaryItem:
+      type: object
+      required:
+        - id
+        - showtimeId
+        - status
+        - holdExpiresAt
+        - movieTitleSnapshot
+        - hallNameSnapshot
+        - startAtSnapshot
+        - endAtSnapshot
+        - totalAmount
+        - totalCapacity
+        - seatCodes
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        showtimeId:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/BookingStatus'
+        bookingCode:
+          type: string
+          nullable: true
+        holdExpiresAt:
+          type: string
+          format: date-time
+        confirmedAt:
+          type: string
+          format: date-time
+          nullable: true
+        movieTitleSnapshot:
+          type: string
+        hallNameSnapshot:
+          type: string
+        startAtSnapshot:
+          type: string
+          format: date-time
+        endAtSnapshot:
+          type: string
+          format: date-time
+        totalAmount:
+          type: integer
+        totalCapacity:
+          type: integer
+        seatCodes:
+          type: array
+          items:
+            type: string
+          example: [A1, J1-J2]
+        user:
+          $ref: '#/components/schemas/BookingUserSummary'
+        createdAt:
+          type: string
+          format: date-time
+
+    MockPaymentRequest:
+      type: object
+      required: [outcome, idempotencyKey]
+      properties:
+        outcome:
+          $ref: '#/components/schemas/PaymentStatus'
+        idempotencyKey:
+          type: string
+          minLength: 8
+          maxLength: 128
+          description: Khóa idempotency do client tạo cho từng lần thử thanh toán.
+          example: pay-cf-20261204-0001
+
+    MockPaymentResponse:
+      type: object
+      required: [payment, booking, replayed]
+      properties:
+        payment:
+          $ref: '#/components/schemas/PaymentAttemptSummary'
+        booking:
+          $ref: '#/components/schemas/BookingDetailResponse'
+        replayed:
+          type: boolean
+          description: True nếu trả lại response_snapshot từ idempotencyKey đã lưu trước đó.
+
+    RevenueBucketItem:
+      type: object
+      required: [bucket, revenue, confirmedBookings, totalTickets]
+      properties:
+        bucket:
+          type: string
+          description: Ngày YYYY-MM-DD hoặc tháng YYYY-MM theo Asia/Ho_Chi_Minh.
+          example: '2026-12-04'
+        revenue:
+          type: integer
+          example: 390000
+        confirmedBookings:
+          type: integer
+          example: 2
+        totalTickets:
+          type: integer
+          description: Tính theo SUM(capacity_snapshot), COUPLE = 2 vé.
+          example: 4
+
+    AdminRevenueResponse:
+      type: object
+      required:
+        - from
+        - to
+        - timezone
+        - groupBy
+        - isSimulated
+        - totalRevenue
+        - confirmedBookings
+        - totalTickets
+        - buckets
+      properties:
+        from:
+          type: string
+          format: date
+          example: '2026-12-01'
+        to:
+          type: string
+          format: date
+          example: '2026-12-31'
+        timezone:
+          type: string
+          example: Asia/Ho_Chi_Minh
+        groupBy:
+          type: string
+          enum: [day, month]
+        isSimulated:
+          type: boolean
+          example: true
+        totalRevenue:
+          type: integer
+          example: 390000
+        confirmedBookings:
+          type: integer
+          example: 2
+        totalTickets:
+          type: integer
+          example: 4
+        buckets:
+          type: array
+          items:
+            $ref: '#/components/schemas/RevenueBucketItem'
+
+    AdminDashboardResponse:
+      type: object
+      required:
+        - isSimulated
+        - totalRevenue
+        - confirmedBookings
+        - totalTickets
+        - activeMoviesCount
+        - activeShowtimesCount
+        - recentBookings
+      properties:
+        isSimulated:
+          type: boolean
+          example: true
+        totalRevenue:
+          type: integer
+          example: 390000
+        confirmedBookings:
+          type: integer
+          example: 2
+        totalTickets:
+          type: integer
+          example: 4
+        activeMoviesCount:
+          type: integer
+          example: 4
+        activeShowtimesCount:
+          type: integer
+          example: 6
+        recentBookings:
+          type: array
+          items:
+            $ref: '#/components/schemas/BookingSummaryItem'
+
   responses:
     BadRequestError:
       description: Yêu cầu không hợp lệ (`400 VALIDATION_ERROR` / `INVALID_JSON` / `CAPACITY_LIMIT`)
@@ -767,6 +1163,8 @@ paths:
                 $ref: '#/components/schemas/AuthSessionResponse'
         '400':
           $ref: '#/components/responses/BadRequestError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
         '409':
           $ref: '#/components/responses/ConflictError'
 
@@ -806,11 +1204,13 @@ paths:
       x-status: planned
       responses:
         '200':
-          description: Trả CSRF token cho Origin hợp lệ
+          description: Trả CSRF token cho Origin hợp lệ (Cache-Control no-store)
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/CsrfTokenResponse'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
 
   /auth/refresh:
     post:
@@ -1729,12 +2129,12 @@ paths:
           $ref: '#/components/responses/ConflictError'
 
   # =====================================================================
-  # 5. MEMBER B SECTION (PLACEHOLDER KHUNG GIAO ĐIỂM — B CHI TIẾT HÓA DTO Ở F11)
+  # 5. BOOKING, PAYMENTS, TICKETS & ADMIN OPERATIONS (MEMBER B — CHỐT DTO P2-00)
   # =====================================================================
   /showtimes/{id}/seats:
     get:
       tags: [Booking & Payments (Member B Baseline)]
-      summary: Xem sơ đồ và trạng thái ghế theo suất gồm ô DISABLED cho ghế INACTIVE (`FR-11` — Member B hoàn thiện DTO)
+      summary: Xem sơ đồ và trạng thái ghế theo suất gồm ô DISABLED cho ghế INACTIVE (`FR-11`)
       operationId: getShowtimeSeats
       x-owner: B
       x-status: planned
@@ -1746,7 +2146,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
+                $ref: '#/components/schemas/ShowtimeSeatsResponse'
         '404':
           $ref: '#/components/responses/NotFoundError'
         '409':
@@ -1755,19 +2155,25 @@ paths:
   /bookings/hold:
     post:
       tags: [Booking & Payments (Member B Baseline)]
-      summary: Giữ ghế tối đa 5 phút (all-or-nothing, tối đa 8 chỗ) (`FR-12` — Member B hoàn thiện DTO)
+      summary: Giữ ghế tối đa 5 phút (all-or-nothing, tối đa 8 chỗ) (`FR-12`)
       operationId: holdSeats
       x-owner: B
       x-status: planned
       security:
         - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HoldSeatsRequest'
       responses:
         '201':
           description: Booking PENDING kèm item snapshots, totalAmount, holdExpiresAt và serverTime
           content:
             application/json:
               schema:
-                type: object
+                $ref: '#/components/schemas/BookingDetailResponse'
         '400':
           $ref: '#/components/responses/BadRequestError'
         '401':
@@ -1780,7 +2186,7 @@ paths:
   /bookings/{id}/cancel:
     post:
       tags: [Booking & Payments (Member B Baseline)]
-      summary: Hủy hold đang PENDING (`FR-13` — Member B hoàn thiện DTO)
+      summary: Hủy hold đang PENDING (idempotent 200 nếu đúng owner đã CANCELLED) (`FR-13`)
       operationId: cancelBookingHold
       x-owner: B
       x-status: planned
@@ -1794,7 +2200,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
+                $ref: '#/components/schemas/BookingDetailResponse'
         '401':
           $ref: '#/components/responses/UnauthorizedError'
         '403':
@@ -1807,7 +2213,7 @@ paths:
   /bookings/{id}/payments:
     post:
       tags: [Booking & Payments (Member B Baseline)]
-      summary: Thanh toán mô phỏng SUCCESS/FAILED kèm idempotencyKey (`FR-14`, `FR-15` — Member B hoàn thiện DTO)
+      summary: Thanh toán mô phỏng SUCCESS/FAILED kèm idempotencyKey (`FR-14`, `FR-15`)
       operationId: payMockBooking
       x-owner: B
       x-status: planned
@@ -1815,13 +2221,19 @@ paths:
         - BearerAuth: []
       parameters:
         - $ref: '#/components/parameters/UuidIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MockPaymentRequest'
       responses:
         '200':
           description: Kết quả attempt mô phỏng (SUCCESS + CONFIRMED + bookingCode hoặc FAILED còn hạn hold)
           content:
             application/json:
               schema:
-                type: object
+                $ref: '#/components/schemas/MockPaymentResponse'
         '400':
           $ref: '#/components/responses/BadRequestError'
         '401':
@@ -1836,12 +2248,20 @@ paths:
   /me/bookings:
     get:
       tags: [Booking & Payments (Member B Baseline)]
-      summary: Danh sách lịch sử vé của Customer đang đăng nhập (`FR-16` — Member B hoàn thiện DTO)
+      summary: Danh sách lịch sử vé của Customer đang đăng nhập (`FR-16`)
       operationId: listMyBookings
       x-owner: B
       x-status: planned
       security:
         - BearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/BookingStatus'
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/LimitQuery'
       responses:
         '200':
           description: Danh sách booking của chủ tài khoản
@@ -1849,13 +2269,23 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [items, pagination]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BookingSummaryItem'
+                  pagination:
+                    $ref: '#/components/schemas/PaginationMeta'
         '401':
           $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
 
   /me/bookings/{id}:
     get:
       tags: [Booking & Payments (Member B Baseline)]
-      summary: Chi tiết booking và mã vé của chủ sở hữu (`FR-15`, `FR-16` — Member B hoàn thiện DTO)
+      summary: Chi tiết booking và mã vé của chủ sở hữu (`FR-15`, `FR-16`)
       operationId: getMyBookingById
       x-owner: B
       x-status: planned
@@ -1869,7 +2299,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
+                $ref: '#/components/schemas/BookingDetailResponse'
         '401':
           $ref: '#/components/responses/UnauthorizedError'
         '403':
@@ -1880,12 +2310,43 @@ paths:
   /admin/bookings:
     get:
       tags: [Admin Operations (Member B Baseline)]
-      summary: Danh sách và lọc booking cho Admin (`FR-17` — Member B hoàn thiện DTO)
+      summary: Danh sách và lọc booking cho Admin (`FR-17`)
       operationId: adminListBookings
       x-owner: B
       x-status: planned
       security:
         - BearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/BookingStatus'
+        - name: showtimeId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: bookingCode
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/LimitQuery'
       responses:
         '200':
           description: Danh sách booking phân trang
@@ -1893,6 +2354,16 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [items, pagination]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BookingSummaryItem'
+                  pagination:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
         '401':
           $ref: '#/components/responses/UnauthorizedError'
         '403':
@@ -1901,7 +2372,7 @@ paths:
   /admin/bookings/{id}:
     get:
       tags: [Admin Operations (Member B Baseline)]
-      summary: Chi tiết booking cho Admin (`FR-17` — Member B hoàn thiện DTO)
+      summary: Chi tiết booking cho Admin (`FR-17`)
       operationId: adminGetBookingById
       x-owner: B
       x-status: planned
@@ -1915,7 +2386,12 @@ paths:
           content:
             application/json:
               schema:
-                type: object
+                allOf:
+                  - $ref: '#/components/schemas/BookingDetailResponse'
+                  - type: object
+                    properties:
+                      user:
+                        $ref: '#/components/schemas/BookingUserSummary'
         '401':
           $ref: '#/components/responses/UnauthorizedError'
         '403':
@@ -1926,19 +2402,41 @@ paths:
   /admin/statistics/revenue:
     get:
       tags: [Admin Operations (Member B Baseline)]
-      summary: Thống kê doanh thu mô phỏng SUCCESS-only theo [from, to) Asia/Ho_Chi_Minh (`FR-18` — Member B hoàn thiện DTO)
+      summary: Thống kê doanh thu mô phỏng SUCCESS-only theo [from, to) Asia/Ho_Chi_Minh (`FR-18`)
       operationId: adminGetRevenueStatistics
       x-owner: B
       x-status: planned
       security:
         - BearerAuth: []
+      parameters:
+        - name: from
+          in: query
+          required: true
+          description: Ngày bắt đầu (YYYY-MM-DD, Asia/Ho_Chi_Minh, bao gồm biên đầu).
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: true
+          description: Ngày kết thúc độc lập/nửa mở [from, to) theo quy ước báo cáo (YYYY-MM-DD).
+          schema:
+            type: string
+            format: date
+        - name: groupBy
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [day, month]
+            default: day
       responses:
         '200':
           description: Tổng doanh thu, số booking xác nhận, tổng vé (COUPLE tính 2) và chuỗi thời gian
           content:
             application/json:
               schema:
-                type: object
+                $ref: '#/components/schemas/AdminRevenueResponse'
         '400':
           $ref: '#/components/responses/BadRequestError'
         '401':
@@ -1949,7 +2447,7 @@ paths:
   /admin/dashboard:
     get:
       tags: [Admin Operations (Member B Baseline)]
-      summary: Tổng quan dashboard Admin (`FR-19` — Member B hoàn thiện DTO)
+      summary: Tổng quan dashboard Admin (`FR-19`)
       operationId: adminGetDashboardSummary
       x-owner: B
       x-status: planned
@@ -1961,7 +2459,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
+                $ref: '#/components/schemas/AdminDashboardResponse'
         '401':
           $ref: '#/components/responses/UnauthorizedError'
         '403':
