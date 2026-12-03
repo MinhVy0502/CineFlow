@@ -1147,7 +1147,7 @@ paths:
       summary: Đăng ký tài khoản Customer bằng email và mật khẩu (`FR-01`)
       operationId: registerCustomer
       x-owner: A
-      x-status: planned
+      x-status: implemented-in-FR-01
       requestBody:
         required: true
         content:
@@ -1174,7 +1174,7 @@ paths:
       summary: Đăng nhập bằng email và mật khẩu (`FR-02`)
       operationId: loginWithEmail
       x-owner: A
-      x-status: planned
+      x-status: implemented-in-FR-02
       requestBody:
         required: true
         content:
@@ -1201,7 +1201,7 @@ paths:
       summary: Lấy CSRF token phục vụ refresh/logout theo phiên cookie (`F04`)
       operationId: getCsrfToken
       x-owner: A
-      x-status: planned
+      x-status: implemented-in-FR-02
       responses:
         '200':
           description: Trả CSRF token cho Origin hợp lệ (Cache-Control no-store)
@@ -1218,7 +1218,7 @@ paths:
       summary: Cấp Access Token mới và xoay vòng Refresh Token (`FR-02`)
       operationId: refreshAccessToken
       x-owner: A
-      x-status: planned
+      x-status: implemented-in-FR-02
       security:
         - RefreshCookie: []
           CsrfHeader: []
@@ -1240,7 +1240,7 @@ paths:
       summary: Đăng xuất và thu hồi refresh session hiện tại (`FR-02`)
       operationId: logoutSession
       x-owner: A
-      x-status: planned
+      x-status: implemented-in-FR-02
       security:
         - RefreshCookie: []
           CsrfHeader: []
@@ -1297,7 +1297,7 @@ paths:
       summary: Lấy thông tin hồ sơ người dùng đang đăng nhập (`FR-04`)
       operationId: getMyProfile
       x-owner: A
-      x-status: planned
+      x-status: implemented-in-FR-02
       security:
         - BearerAuth: []
       responses:
