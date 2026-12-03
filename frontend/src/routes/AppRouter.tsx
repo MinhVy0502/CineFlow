@@ -11,6 +11,7 @@ import { AdminBookingsPage, AdminRevenuePage } from '@/features/admin/AdminOpera
 import { LoginPage, RegisterPage } from '@/features/auth/AuthPages'
 import { CheckoutPage } from '@/features/booking/CheckoutPage'
 import { SeatSelectionPage } from '@/features/booking/SeatSelectionPage'
+import { SystemHealthPage } from '@/features/health/SystemHealthPage'
 import { HomeMoviesPage } from '@/features/movies/HomeMoviesPage'
 import { MovieDetailPage } from '@/features/movies/MovieDetailPage'
 import { BookingDetailPage, BookingsListPage } from '@/features/tickets/TicketPages'
@@ -53,6 +54,7 @@ export function AppRouter() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/showtimes/:id/seats" element={<SeatSelectionPage />} />
+          <Route path="/system/health" element={<SystemHealthPage />} />
 
           <Route element={<ProtectedRouteBoundary requiredRole="CUSTOMER" />}>
             <Route path="/checkout/:bookingId" element={<CheckoutPage />} />

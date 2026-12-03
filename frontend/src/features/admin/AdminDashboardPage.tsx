@@ -12,6 +12,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { BackendHealthCard } from '@/features/health/BackendHealthCard'
 
 const KPI_PLACEHOLDERS = [
   {
@@ -47,6 +48,8 @@ export function AdminDashboardPage() {
         ownerLabel="FR-19 • Member B"
         description="Dashboard Admin /admin (placeholder F08 — chưa nối GET /api/v1/admin/dashboard, không hiển thị số liệu giả như dữ liệu thật)."
       />
+
+      <BackendHealthCard />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {KPI_PLACEHOLDERS.map((kpi) => {
