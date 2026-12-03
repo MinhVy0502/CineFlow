@@ -180,6 +180,9 @@ export function CustomerLayout() {
                 <Link to="/register" className="hover:text-white">
                   Đăng ký
                 </Link>
+                <Link to="/system/health" className="hover:text-white">
+                  Trạng thái hệ thống
+                </Link>
                 <Link to="/admin" className="text-blue-400 hover:underline">
                   Chuyển sang Admin Portal (Light)
                 </Link>
