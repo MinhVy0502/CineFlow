@@ -6,7 +6,7 @@ info:
     Hợp đồng OpenAPI baseline (Phase 1 — F11) cho hệ thống đặt vé xem phim CineFlow.
     - Member A (`MinhVy0502`): Auth (`/auth/*`), Hồ sơ (`/me`), Phim & Suất chiếu công khai (`/movies/*`, `/showtimes`, `/showtimes/{id}`), Quản trị (`/admin/users/*`, `/admin/movies/*`, `/admin/halls/*`, `/admin/seats/*`, `/admin/showtimes/*`).
     - Member B (`minhhuy5462`): Tồn ghế & Đặt vé (`/showtimes/{id}/seats`, `/bookings/*`, `/me/bookings/*`), Quản trị Booking & Doanh thu (`/admin/bookings/*`, `/admin/statistics/revenue`, `/admin/dashboard`), Health (`/health/*`) và tích hợp hoàn thiện bản cuối.
-    - Lưu ý trạng thái: Chỉ `GET /api/v1/ping` đã triển khai ở `F09` (`x-status: implemented-in-F09`); toàn bộ endpoint còn lại mang `x-status: planned` theo đúng phạm vi Phase 1.
+    - Lưu ý trạng thái: `GET /api/v1/ping` đã triển khai ở F09; `/health/live` và `/health/ready` đã triển khai ở F12; các endpoint nghiệp vụ còn lại mang `x-status: planned`.
 
 servers:
   - url: http://localhost:3000/api/v1
@@ -709,10 +709,10 @@ paths:
   /health/live:
     get:
       tags: [Health & Foundation]
-      summary: Liveness probe (F12 — Member B chi tiết hóa)
+      summary: Liveness probe không truy cập DB (F12)
       operationId: getHealthLive
       x-owner: B
-      x-status: planned
+      x-status: implemented-in-F12
       responses:
         '200':
           description: Process đang chạy
@@ -724,10 +724,10 @@ paths:
   /health/ready:
     get:
       tags: [Health & Foundation]
-      summary: Readiness probe kiểm tra PostgreSQL (F12 & F13 — Member B chi tiết hóa)
+      summary: Readiness probe chạy SELECT 1 qua Prisma (F12)
       operationId: getHealthReady
       x-owner: B
-      x-status: planned
+      x-status: implemented-in-F12
       responses:
         '200':
           description: PostgreSQL sẵn sàng
