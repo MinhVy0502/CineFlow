@@ -33,11 +33,6 @@ function NotFoundPage() {
             Về trang chủ
           </Button>
         </Link>
-        <Link to="/admin">
-          <Button variant="outline" className="border-white/15 bg-white/[0.04]">
-            Admin Portal
-          </Button>
-        </Link>
       </div>
     </div>
   )

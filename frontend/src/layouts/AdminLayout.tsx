@@ -6,15 +6,17 @@ import {
   CalendarClock,
   Film,
   LayoutDashboard,
+  LogOut,
   Menu,
   Ticket,
   Users,
   X,
 } from 'lucide-react'
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { CineFlowLogo } from '@/components/CineFlowLogo'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { useAuth } from '@/features/auth/auth-context'
 
 const ADMIN_NAV_ITEMS = [
   { to: '/admin', label: 'Tổng quan', icon: LayoutDashboard, end: true },
@@ -31,6 +33,8 @@ export function AdminLayout() {
   const menuButtonRef = useRef<HTMLButtonElement>(null)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
   const location = useLocation()
+  const navigate = useNavigate()
+  const { user, logout } = useAuth()
 
   function openMobileDrawer() {
     setSidebarOpen(true)
@@ -56,6 +60,11 @@ export function AdminLayout() {
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [sidebarOpen])
+
+  async function handleLogout() {
+    await logout()
+    navigate('/login')
+  }
 
   const activeNav =
     ADMIN_NAV_ITEMS.find((item) =>
@@ -121,8 +130,8 @@ export function AdminLayout() {
             })}
           </nav>
 
-          <div className="border-t border-border p-3">
-            <Link to="/" onClick={() => closeMobileDrawer(false)}>
+          <div className="space-y-2 border-t border-border p-3">
+            <Link to="/" onClick={() => closeMobileDrawer(false)} className="block">
               <Button
                 type="button"
                 variant="outline"
@@ -132,6 +141,15 @@ export function AdminLayout() {
                 <span>Về giao diện Khách hàng</span>
               </Button>
             </Link>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => void handleLogout()}
+              className="w-full justify-start gap-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+            >
+              <LogOut className="size-3.5" />
+              <span>Đăng xuất</span>
+            </Button>
           </div>
         </aside>
 
@@ -160,14 +178,26 @@ export function AdminLayout() {
             </div>
 
             <div className="flex items-center gap-2.5">
-              <Badge variant="outline" className="hidden sm:inline-flex">
-                F08 Layout Placeholder
-              </Badge>
+              {user && (
+                <Badge variant="outline" className="hidden sm:inline-flex">
+                  {user.fullName} ({user.role})
+                </Badge>
+              )}
               <Link to="/">
                 <Button type="button" size="sm" variant="secondary" className="text-xs">
                   Xem trang Khách
                 </Button>
               </Link>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => void handleLogout()}
+                className="gap-1.5 text-xs"
+              >
+                <LogOut className="size-3.5" />
+                <span className="hidden sm:inline">Đăng xuất</span>
+              </Button>
             </div>
           </header>
 

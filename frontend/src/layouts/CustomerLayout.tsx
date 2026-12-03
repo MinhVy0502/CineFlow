@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { Menu, Search, Shield, User, X } from 'lucide-react'
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { AlertCircle, LogOut, Menu, Search, Shield, User, X } from 'lucide-react'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { CineFlowLogo } from '@/components/CineFlowLogo'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { useAuth } from '@/features/auth/auth-context'
 
 const CUSTOMER_NAV_ITEMS = [
   { to: '/', label: 'Phim', end: true },
@@ -15,13 +16,25 @@ const CUSTOMER_NAV_ITEMS = [
 export function CustomerLayout() {
   const [searchQuery, setSearchQuery] = useState('')
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [dismissedBanner, setDismissedBanner] = useState<string | null>(null)
   const navigate = useNavigate()
+  const location = useLocation()
+  const { user, isBootstrapping, logout } = useAuth()
+
+  const rawAuthMessage = (location.state as { authMessage?: string } | null)?.authMessage ?? null
+  const authBanner = rawAuthMessage && rawAuthMessage !== dismissedBanner ? rawAuthMessage : null
 
   function handleSearchSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const trimmed = searchQuery.trim()
     navigate(trimmed ? `/?q=${encodeURIComponent(trimmed)}` : '/')
     setMobileMenuOpen(false)
+  }
+
+  async function handleLogout() {
+    setMobileMenuOpen(false)
+    await logout()
+    navigate('/')
   }
 
   return (
@@ -74,28 +87,61 @@ export function CustomerLayout() {
                   />
                 </form>
 
-                <Link to="/admin">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-9 gap-1.5 rounded-full border-white/15 bg-white/[0.04] px-3 text-xs text-slate-200 hover:bg-white/10"
-                  >
-                    <Shield className="size-3.5 text-blue-400" />
-                    <span>Admin</span>
-                  </Button>
-                </Link>
+                {user?.role === 'ADMIN' && (
+                  <Link to="/admin">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-9 gap-1.5 rounded-full border-blue-400/35 bg-blue-500/10 px-3 text-xs text-blue-200 hover:bg-blue-500/20"
+                    >
+                      <Shield className="size-3.5 text-blue-400" />
+                      <span>Admin Portal</span>
+                    </Button>
+                  </Link>
+                )}
 
-                <Link to="/login">
-                  <Button
-                    type="button"
-                    size="sm"
-                    className="h-9 gap-2 rounded-full bg-gradient-to-r from-[#FF4D2E] to-[#F97316] px-4 text-xs font-semibold text-white hover:opacity-90"
-                  >
-                    <User className="size-3.5" />
-                    <span>Đăng nhập</span>
-                  </Button>
-                </Link>
+                {isBootstrapping ? (
+                  <span className="rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs text-muted-foreground">
+                    Đang xác thực...
+                  </span>
+                ) : user ? (
+                  <div className="flex items-center gap-2">
+                    <Link to="/profile">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-9 gap-2 rounded-full border-white/15 bg-white/[0.05] px-3.5 text-xs text-slate-100 hover:bg-white/10"
+                      >
+                        <User className="size-3.5 text-[#FF4D2E]" />
+                        <span className="max-w-[140px] truncate">{user.fullName}</span>
+                      </Button>
+                    </Link>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => void handleLogout()}
+                      aria-label="Đăng xuất"
+                      className="h-9 gap-1.5 rounded-full px-3 text-xs text-slate-300 hover:bg-white/10 hover:text-white"
+                    >
+                      <LogOut className="size-3.5" />
+                      <span>Đăng xuất</span>
+                    </Button>
+                  </div>
+                ) : (
+                  <Link to="/login">
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="h-9 gap-2 rounded-full bg-gradient-to-r from-[#FF4D2E] to-[#F97316] px-4 text-xs font-semibold text-white hover:opacity-90"
+                    >
+                      <User className="size-3.5" />
+                      <span>Đăng nhập</span>
+                    </Button>
+                  </Link>
+                )}
               </div>
 
               <Button
@@ -141,26 +187,59 @@ export function CustomerLayout() {
                       {item.label}
                     </NavLink>
                   ))}
-                  <NavLink
-                    to="/admin"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="rounded-full border border-blue-400/35 bg-blue-500/10 px-3.5 py-1.5 text-xs text-blue-300"
-                  >
-                    Admin Portal
-                  </NavLink>
-                  <NavLink
-                    to="/login"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="rounded-full bg-gradient-to-r from-[#FF4D2E] to-[#F97316] px-3.5 py-1.5 text-xs font-semibold text-white"
-                  >
-                    Đăng nhập
-                  </NavLink>
+                  {user?.role === 'ADMIN' && (
+                    <NavLink
+                      to="/admin"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="rounded-full border border-blue-400/35 bg-blue-500/10 px-3.5 py-1.5 text-xs text-blue-300"
+                    >
+                      Admin Portal
+                    </NavLink>
+                  )}
+                  {user ? (
+                    <button
+                      type="button"
+                      onClick={() => void handleLogout()}
+                      className="rounded-full border border-white/15 bg-white/[0.06] px-3.5 py-1.5 text-xs font-medium text-slate-100"
+                    >
+                      Đăng xuất ({user.fullName})
+                    </button>
+                  ) : (
+                    <NavLink
+                      to="/login"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="rounded-full bg-gradient-to-r from-[#FF4D2E] to-[#F97316] px-3.5 py-1.5 text-xs font-semibold text-white"
+                    >
+                      Đăng nhập
+                    </NavLink>
+                  )}
                 </div>
               </div>
             )}
           </header>
 
           <main className="flex-1 p-4 md:p-5">
+            {authBanner && (
+              <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
+                <div className="flex items-center gap-2">
+                  <AlertCircle className="size-4 shrink-0" />
+                  <span>{authBanner}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDismissedBanner(authBanner)
+                    navigate(`${location.pathname}${location.search}`, {
+                      replace: true,
+                      state: null,
+                    })
+                  }}
+                  className="text-amber-300 hover:text-white"
+                >
+                  Đóng
+                </button>
+              </div>
+            )}
             <Outlet />
           </main>
 
@@ -177,14 +256,13 @@ export function CustomerLayout() {
                 <Link to="/bookings" className="hover:text-white">
                   Vé của tôi
                 </Link>
-                <Link to="/register" className="hover:text-white">
-                  Đăng ký
-                </Link>
+                {!user && (
+                  <Link to="/register" className="hover:text-white">
+                    Đăng ký
+                  </Link>
+                )}
                 <Link to="/system/health" className="hover:text-white">
                   Trạng thái hệ thống
-                </Link>
-                <Link to="/admin" className="text-blue-400 hover:underline">
-                  Chuyển sang Admin Portal (Light)
                 </Link>
               </div>
             </div>
